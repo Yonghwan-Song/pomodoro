@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   integer,
   bigint,
+  check,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
 import { doublePrecision } from 'drizzle-orm/pg-core';
@@ -291,7 +292,7 @@ export const timerSessions = pgTable(
     endTime: bigint({ mode: 'number' }).notNull(),
     timeCountedDown: bigint({ mode: 'number' }).notNull(),
 
-    // JSONB keeps the MongoDB migration and Timeline read path simple.
+    // NOTE: JSONB keeps the MongoDB migration and Timeline read path simple.
     // If pause events become an analytics target, normalize them into a
     // session_pauses table and calculate totalLength with an aggregate query
     // or maintain it as a cached aggregate in the same transaction.
@@ -304,6 +305,105 @@ export const timerSessions = pgTable(
     uniqueIndex('timer_sessions_user_id_start_time_index').on(
       table.userId,
       table.startTime.desc(),
+    ),
+  ],
+);
+
+// 드래프트: 실제 저장 API는 아직 기존 timerSessions를 사용한다.
+// 새 저장 경로 도입 시 트랜잭션 검증과 필요한 DB 제약/트리거로 보장할 조건:
+// - totalPauseLength = COALESCE(SUM(sessionPauses.duration), 0)
+// - 모든 pause 구간이 부모 세션의 시작/종료 시각 안에 존재
+// - 같은 세션의 pause 구간이 서로 겹치지 않음
+// 아래 행 단위 CHECK만으로는 이 조건들을 보장하지 않는다.
+export const timerSessions_new = pgTable(
+  'timer_sessions_new',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: timerSessionKindEnum().notNull(),
+
+    startTime: bigint({ mode: 'number' }).notNull(),
+    endTime: bigint({ mode: 'number' }).notNull(),
+    timeCountedDown: bigint({ mode: 'number' }).notNull(),
+
+    // 시작 시점 설정의 ms 스냅샷. 이후 설정 변경과 무관하게 보존한다.
+    // 레거시 timer_sessions에는 이 값이 없다. NULL은 모름이고, 0이 아니다.
+    plannedDuration: bigint({ mode: 'number' }),
+    // +5/-5 변경량의 합(ms). 음수 허용; 최종 목표는 plannedDuration + editedDuration.
+    // default 0은 컬럼을 생략한 새 INSERT용이다. 레거시 백필은 NULL을 명시한다.
+    editedDuration: bigint({ mode: 'number' }).default(0),
+
+    // Client Pause.totalLength. Closed pauses only; an open pause is not in this payload.
+    totalPauseLength: bigint({ mode: 'number' }).default(0).notNull(),
+    isEarlyEnded: boolean().default(false).notNull(),
+    earlyEndReason: text(),
+  },
+  (table) => [
+    uniqueIndex('timer_sessions_new_user_id_start_time_index').on(
+      table.userId,
+      table.startTime.desc(),
+    ),
+    check(
+      'timer_sessions_new_end_after_start',
+      sql`${table.endTime} >= ${table.startTime}`,
+    ),
+    check(
+      'timer_sessions_new_planned_duration_nonnegative',
+      sql`${table.plannedDuration} >= 0`,
+    ),
+    check(
+      'timer_sessions_new_target_duration_nonnegative',
+      sql`${table.plannedDuration} + ${table.editedDuration} >= 0`,
+    ),
+    check(
+      'timer_sessions_new_countdown_nonnegative',
+      sql`${table.timeCountedDown} >= 0`,
+    ),
+    check(
+      'timer_sessions_new_pause_length_nonnegative',
+      sql`${table.totalPauseLength} >= 0`,
+    ),
+    // OR 오른쪽은 text 자체가 아니라 (earlyEndReason IS NULL)의 boolean 결과다.
+    // 이유가 NULL이면 true, 이유가 있으면 false이므로 OR 양쪽 모두 boolean이다.
+    // isEarlyEnded=false이고 이유가 있으면 false OR false → CHECK 위반으로 저장 거부.
+    // isEarlyEnded=false이고 이유가 NULL이면 false OR true → 저장 허용.
+    // isEarlyEnded=true이면 이유 유무와 관계없이 true → 저장 허용. 이유는 선택 사항이다.
+    check(
+      'timer_sessions_new_early_end_reason_valid',
+      sql`${table.isEarlyEnded} OR ${table.earlyEndReason} IS NULL`,
+    ),
+  ],
+);
+
+// DESIGN: kind describes the session that was paused.
+// It does not describe the pause. One session is pomo or break for its whole life,
+// so every pause in it inherits that fact through timer_session_id.
+export const sessionPauses = pgTable(
+  'session_pauses',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    timerSessionId: uuid()
+      .notNull()
+      .references(() => timerSessions_new.id, { onDelete: 'cascade' }),
+    startTime: bigint({ mode: 'number' }).notNull(),
+    endTime: bigint({ mode: 'number' }).notNull(),
+    // Payload record has no duration. Stored at insert as end_time - start_time.
+    duration: bigint({ mode: 'number' })
+      .generatedAlwaysAs(sql`end_time - start_time`)
+      .notNull(),
+    reason: text(),
+  },
+  (table) => [
+    // 한 세션에서 같은 startTime은 한 행. startTime === endTime인 0ms pause는 허용한다.
+    uniqueIndex('session_pauses_session_id_start_time_index').on(
+      table.timerSessionId,
+      table.startTime,
+    ),
+    check(
+      'session_pauses_end_after_start',
+      sql`${table.endTime} >= ${table.startTime}`,
     ),
   ],
 );
@@ -343,6 +443,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   cycleSettings: many(cycleSettings),
   todoistTasks: many(todoistTasks),
   timerSessions: many(timerSessions),
+  timerSessionsNew: many(timerSessions_new),
   pomodoros: many(pomodoros),
 }));
 
@@ -392,6 +493,12 @@ export const todoistTasksRelations = relations(
   }),
 );
 
+// 사실 pomodoro라고 하면 그냥... timer session과 동치 아니냐고 생각할 수 있지만, session중에 pause도 섞일 수 있고, 카테고리나 task때문에 pause제외하고도 하나의 session에서
+// 여러개의 pomodoro로 쪼개야하는 경우가 있기 때문에, 1 : Many 관계가 맞다.
+// TODO: 관계를 좀 API Req 던질 때 한번에 저장가능하게 해야할듯?... 어떻게 지금 이 session 데이터에다가 category와 task 조합만 있으면,
+// 계산이 가능하니까... 그런데 지금 API Route 두개를 만들어서 각자 하고있는데... (MongoDB시절에는 Relationship을 정의하지 않았고 할 생각도 없었기 때문에),
+// 지금은 관계를 처음부터 강제하기 위해서 API Route하나로 잡고 계산을 FE에서 해서 보내는게 좋을 듯... 서버 resource 아끼게.
+// TODO: 관련 두 API Route을 찾아
 export const timerSessionsRelations = relations(
   timerSessions,
   ({ one, many }) => ({
@@ -402,6 +509,26 @@ export const timerSessionsRelations = relations(
     pomodoros: many(pomodoros),
   }),
 );
+
+export const timerSessionsNewRelations = relations(
+  timerSessions_new,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [timerSessions_new.userId],
+      references: [users.id],
+    }),
+    pauses: many(sessionPauses),
+    // pomodoros의 FK는 아직 기존 timerSessions를 참조하므로 여기에는 연결하지 않는다.
+    // 실제 FK 전환 시 break 세션에 pomodoro가 연결되지 않도록 저장 경로에서 검증한다.
+  }),
+);
+
+export const sessionPausesRelations = relations(sessionPauses, ({ one }) => ({
+  timerSession: one(timerSessions_new, {
+    fields: [sessionPauses.timerSessionId],
+    references: [timerSessions_new.id],
+  }),
+}));
 
 export const pomodorosRelations = relations(pomodoros, ({ one }) => ({
   user: one(users, {
