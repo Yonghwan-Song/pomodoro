@@ -25,6 +25,7 @@ import { StackedGraph } from './Graph-Related/StackedGraph';
 import { WeeklyTrendStacked } from './Graph-Related/WeeklyTrendStacked';
 import { useBoundedPomoInfoStore } from '../../zustand-stores/pomoInfoStoreUsingSlice';
 import GoalGraph from './Graph-Related/GoalGraph';
+import { AiReport } from './AiReport/AiReport';
 
 export default function Statistics() {
   const categoriesFromServer = useBoundedPomoInfoStore(
@@ -758,6 +759,9 @@ export default function Statistics() {
           <Grid rowGap="12px" margin="auto">
             <GridItem>
               <Overview sum={sum} />
+            </GridItem>
+            <GridItem>
+              <AiReport />
             </GridItem>
             <GridItem>
               {weekRange && (
