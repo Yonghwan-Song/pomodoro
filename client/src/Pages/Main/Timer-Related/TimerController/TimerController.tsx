@@ -46,6 +46,7 @@ import {
   isThisFocusSession,
 } from '../utility-functions';
 import { closeEarlyEnd } from '../earlyEndClose';
+import { calculateTooltipRanges } from '../tooltipRanges';
 import { roundTo_X_DecimalPoints } from '../../../../utils/number-related-utils';
 import {
   boundedPomoInfoStore,
@@ -2143,132 +2144,32 @@ export function TimerController({
   function calculateTooltipText(
     ev: React.MouseEvent<HTMLHeadingElement>,
     moment: number,
-  ) {
+  ): void {
     // console.log("ev.timeStamp", ev.timeStamp);
     // console.log("moment", moment);
-    let sessionRange,
-      cycleRange,
-      setOfCyclesRange = '';
-    let sessionStartString,
-      sessionEndString,
-      cycleStartString,
-      cycleEndString,
-      setOfCyclesStartString,
-      setOfCyclesEndString = '';
-    let sessionEndTimestamp,
-      cycleEndTimestamp,
-      setOfCyclesEndTimestamp = 0;
+    const { session, cycle, setOfCycles, durationInfo } =
+      calculateTooltipRanges({
+        pomoSetting,
+        timerState,
+        repetitionCount,
+        durationInSeconds,
+        cycleStartTimestamp,
+        veryFirstCycleStartTimestamp,
+        moment,
+      });
 
-    // 그러니까 네 말은, 애초에... cycleEndTimestamp도 여기서 딱히 계산할 필요가 없다는거 아니야?
-    // 왜 그렇게 생각하지? 딱히 어떤 변동성이란게 존재하지 않지 않나 이말이지 왜냐하면 cycleEndTimestamp는 그냥
-    // cycleStartTimestamp에 cycleDuration 더하는거고 cycleDuration은 변동성이 언제나 반영되어있는 최신의 상태의 것이고,
-    // cycleStartTimestamp는 처음에 딱 박아두면 한 사이클이 끝나기 전까지는 고정값이기 때문에,
-    // 한 사이클 내부의 관점에서 본다면, 전자는 아예 상수, 후자는 여기 이 mouse hover를 반영하는 함수 내에서 값이 변할 이유가 없다.
-    // 그러면 ... 뭐가 변하냐?..
-    // session은 뭔가 변화가 있으니까 여기서 조건도 걸고 하는거잖아.
-    // 1. 이미 시작한 세션이면 pause가 있기 까지는 뭐... 그냥 고정이고,
-    //      여기 아래에서는 그 pause마저 반영하고 있으니 아예 그냥 첫번째 conditional block에서는 값은 그냥 고정이라고 보면 되겠고.
-    // 2. 두번째 else block은 startTime이 0이므로 아직 시작을 안한거니까,
-    //!  hover할 때마다, 그 hover 시점을 시작점이라고 가정하고,
-    //!  sessionStart과 sessionEnd를 계산하는 것임.
-    //?  그런데 이 논리가 cycleStartTimestamp과 cycleEndTimestamp에도 똑같이 적용되어야 하는거지
-    //* cycle 자체를 아직 시작 안했다면, hover point가 cycleStartTimestamp가 되는 것이고,
-    //*       가 이미 시작된 후라면, hover만으로 cycleRange를 구성하는 변수들에 영향을 주진 않는다.
-    // 그러면 어떻게 해야하는데?... ->
-    cycleEndTimestamp = cycleStartTimestamp + cycleDurationInSec * 1000;
-    cycleEndString = new Date(cycleEndTimestamp).toLocaleTimeString();
+    const sessionRange: string = `${new Date(
+      session.start,
+    ).toLocaleTimeString()} ~ ${new Date(session.end).toLocaleTimeString()}`;
+    const cycleRange: string = `${new Date(
+      cycle.start,
+    ).toLocaleTimeString()} ~ ${new Date(cycle.end).toLocaleTimeString()}`;
+    const setOfCyclesRange: string = `${new Date(
+      setOfCycles.start,
+    ).toLocaleTimeString()} ~ ${new Date(
+      setOfCycles.end,
+    ).toLocaleTimeString()}`;
 
-    if (timerState.startTime !== 0) {
-      //! <-- 세션이 이미 시작된 경우.
-      // 이 조건하에서는 무조건 cycleStartTimestamp값 존재
-      cycleStartString = new Date(cycleStartTimestamp).toLocaleTimeString();
-      sessionStartString = new Date(timerState.startTime).toLocaleTimeString();
-      sessionEndTimestamp =
-        timerState.startTime +
-        timerState.pause.totalLength +
-        durationInSeconds * 1000;
-      sessionEndString = new Date(sessionEndTimestamp).toLocaleTimeString();
-    } else {
-      //! timerState.startTime !== 0    <-- 세션 아직 시작 안한 경우.
-      // 이 조건은 지금 세션이 종류가 무엇이든 그리고 몇번째 세션이든 시작을 안한 것이다.
-      // 이때 repetitionCount가 0이면 cycle들을 아예 시작조차 하지 않은 것이기 때문에
-      // cycleStartTimetsamp은 존재하지 않음.
-      // 그리고 prevSessoinType === SESSION[LB]이면, 두번째 이상 사이클의 첫번째 세션이므로
-      // 아직 cycleStartTimestamp값은 존재하지 않는다. 그러므로, 두가지 경우에만, 따로 cycleStart계산해준다.
-      sessionStartString = new Date(moment).toLocaleTimeString();
-      sessionEndTimestamp = moment + durationInSeconds * 1000;
-      sessionEndString = new Date(sessionEndTimestamp).toLocaleTimeString();
-    }
-
-    // The current cycle has already started.
-    if (cycleStartTimestamp !== 0) {
-      if (timerState.startTime !== 0) {
-        cycleStartString = new Date(cycleStartTimestamp).toLocaleTimeString();
-        cycleEndTimestamp = cycleStartTimestamp + cycleDurationInSec * 1000;
-        cycleEndString = new Date(cycleEndTimestamp).toLocaleTimeString();
-      } else {
-        const delayCalculatedOnMouseHoverInMs = moment - endTimeRef.current;
-        cycleStartString = new Date(cycleStartTimestamp).toLocaleTimeString();
-        cycleEndTimestamp =
-          cycleStartTimestamp +
-          (delayCalculatedOnMouseHoverInMs + cycleDurationInSec * 1000);
-        cycleEndString = new Date(cycleEndTimestamp).toLocaleTimeString();
-      }
-    } else {
-      cycleStartString = new Date(moment).toLocaleTimeString();
-      cycleEndTimestamp = moment + cycleDurationInSec * 1000;
-      cycleEndString = new Date(cycleEndTimestamp).toLocaleTimeString();
-    }
-
-    // A set of cycles has already started.
-    if (veryFirstCycleStartTimestamp !== 0) {
-      if (timerState.startTime !== 0) {
-        // delayted start이 totalDurationOfSetOfCyclesInSec에 반영되어 있음.
-        setOfCyclesStartString = new Date(
-          veryFirstCycleStartTimestamp,
-        ).toLocaleTimeString();
-        setOfCyclesEndTimestamp =
-          veryFirstCycleStartTimestamp + totalDurationOfSetOfCyclesInSec * 1000;
-        setOfCyclesEndString = new Date(
-          setOfCyclesEndTimestamp,
-        ).toLocaleTimeString();
-      } else {
-        // delayted start이 totalDurationOfSetOfCyclesInSec에 아직 반영되어있지 않음.
-        const delayCalculatedOnMouseHoverInMs = moment - endTimeRef.current;
-        setOfCyclesStartString = new Date(
-          veryFirstCycleStartTimestamp,
-        ).toLocaleTimeString();
-        setOfCyclesEndTimestamp =
-          veryFirstCycleStartTimestamp +
-          (delayCalculatedOnMouseHoverInMs +
-            totalDurationOfSetOfCyclesInSec * 1000);
-        setOfCyclesEndString = new Date(
-          setOfCyclesEndTimestamp,
-        ).toLocaleTimeString();
-      }
-    } else {
-      // 아예 시작 자체를 하기 전이라, totalDurationOfSetOfCycles가 _어떤 영향도 받지 않았기 때문에_, 그냥 moment값에 더해주기만 하면 된다.
-      setOfCyclesStartString = new Date(moment).toLocaleTimeString();
-      setOfCyclesEndTimestamp = moment + totalDurationOfSetOfCyclesInSec * 1000;
-      setOfCyclesEndString = new Date(
-        setOfCyclesEndTimestamp,
-      ).toLocaleTimeString();
-    }
-
-    sessionRange = `${sessionStartString} ~ ${sessionEndString}`;
-    cycleRange = `${cycleStartString} ~ ${cycleEndString}`;
-    setOfCyclesRange = `${setOfCyclesStartString} ~ ${setOfCyclesEndString}`;
-
-    const sessionInfo = determinePatternTimerStates({
-      howManyCountdown: repetitionCount,
-      numOfPomo: numOfPomo,
-    });
-    const originalDuration = DURATIONS[sessionInfo.kind];
-    const durationInfo = `${durationInSeconds / 60} = ${originalDuration} ${
-      durationInSeconds / 60 - originalDuration >= 0
-        ? '+ ' + (durationInSeconds / 60 - originalDuration)
-        : '- ' + Math.abs(durationInSeconds / 60 - originalDuration)
-    }`;
     setTooltipText([sessionRange, cycleRange, setOfCyclesRange, durationInfo]);
   }
 
