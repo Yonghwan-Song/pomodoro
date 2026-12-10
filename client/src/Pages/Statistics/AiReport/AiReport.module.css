@@ -1,3 +1,91 @@
+@property --arc-start {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --arc-end {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --progress-dash-animation {
+  syntax: '*';
+  inherits: false;
+  initial-value: , progress-dash 3s ease-in-out infinite;
+}
+
+/* Page header & week selection controls */
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.subtitle {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  color: #64748b;
+  line-height: 1.5;
+}
+
+.controlPanel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.quickSelectRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quickButton {
+  min-inline-size: 64px;
+  min-block-size: 32px;
+  padding: 6px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.quickButton:hover {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.periodNotice {
+  font-size: 0.88rem;
+  color: #475569;
+}
+
 /* Report typography: shared by process and pomodoro Markdown. */
 .markdownBody :is(h1, h2, h3, h4) {
   color: #0f172a;
@@ -44,6 +132,37 @@
 .markdownBody li > p {
   margin: 0.25em 0;
 }
+.markdownBody .tableWrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(520px, 75vh);
+  margin: 1.2em 0;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+}
+
+.markdownBody .tableWrapper:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+.markdownBody .tableWrapper table {
+  display: table;
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: visible;
+}
+
+.markdownBody .tableWrapper thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
 .markdownBody table {
   display: block;
   width: 100%;
@@ -70,6 +189,39 @@
 }
 .markdownBody tbody tr:hover {
   background: #f1f5f9;
+}
+.markdownBody pre {
+  margin: 1.1em 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    monospace;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: #0f172a;
+  white-space: pre;
+}
+.markdownBody pre:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+.markdownBody pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  white-space: inherit;
+}
+.markdownBody :not(pre) > code {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  padding: 0.12em 0.38em;
+  border-radius: 4px;
+  font-size: 0.88em;
 }
 .markdownBody blockquote {
   margin: 1em 0;
@@ -280,6 +432,38 @@
   border: 1px solid #e2e8f0;
 }
 
+.metaTagCached {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+  font-weight: 600;
+}
+
+.metaTagUncached {
+  background-color: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+  font-weight: 600;
+}
+
+.checkingCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 20px;
+  margin-top: 18px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background-color: #f8fafc;
+}
+
+.checkingText {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #64748b;
+}
+
 .utilityButtonGroup {
   display: flex;
   gap: 8px;
@@ -458,6 +642,923 @@
 
 @media (max-width: 1000px) {
   .experimentGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ==========================================================================
+   Weekly AI Report Viewer (Phase 1) — Spinner, Copy Button, KPI Summary & Doc
+   ========================================================================== */
+progress.loadingSpinner:indeterminate::-webkit-progress-bar,
+progress.loadingSpinner:indeterminate::-webkit-progress-value,
+progress.loadingSpinner:indeterminate::-moz-progress-bar,
+progress.loadingSpinner:indeterminate::slider-fill,
+progress.inlineSpinner:indeterminate::-webkit-progress-bar,
+progress.inlineSpinner:indeterminate::-webkit-progress-value,
+progress.inlineSpinner:indeterminate::-moz-progress-bar,
+progress.inlineSpinner:indeterminate::slider-fill {
+  display: none;
+  background: none;
+}
+
+progress.loadingSpinner:indeterminate,
+progress.inlineSpinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --size: 36px;
+  --thickness: 3px;
+  --spinner-color: #ea580c;
+  --track-color: #e2e8f0;
+  --spinner-duration: 1.4s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  position: relative;
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  margin: 0 auto;
+  border: 0;
+  border-radius: 50%;
+  appearance: none;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+  animation:
+    progress-spin var(--_used-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+progress.inlineSpinner:indeterminate {
+  --size: 16px;
+  --thickness: 2px;
+  --spinner-color: #ffffff;
+  --track-color: rgba(255, 255, 255, 0.35);
+  display: inline-block;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+@supports (background-clip: border-area) {
+  progress.loadingSpinner:indeterminate,
+  progress.inlineSpinner:indeterminate {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.loadingSpinner:indeterminate,
+  progress.inlineSpinner:indeterminate {
+    --clip-boundary: calc(100% - var(--thickness));
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent var(--clip-boundary),
+      black var(--clip-boundary)
+    );
+    border: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  progress.loadingSpinner:indeterminate,
+  progress.inlineSpinner:indeterminate {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.loadingSpinner:indeterminate,
+  progress.inlineSpinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 158deg;
+  }
+}
+
+@keyframes progress-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 3deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 358deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 363deg;
+  }
+}
+
+.emptyPromptCard {
+  margin-top: 18px;
+  padding: 28px 20px;
+  text-align: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background-color: #f8fafc;
+}
+
+.emptyPromptTitle {
+  margin: 0 0 6px;
+  font-size: 0.98rem;
+  color: #1e293b;
+}
+
+.emptyPromptText {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #64748b;
+}
+
+.warningBanner {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-top: 14px;
+  font-size: 0.88rem;
+}
+
+.reportResultContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.summaryGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.summaryCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background-color: #f8fafc;
+}
+
+.summaryCardLabel {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.summaryCardValue {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.summaryCardSub {
+  font-size: 0.78rem;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+.reportDocumentCard {
+  padding: 24px 28px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background-color: #ffffff;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.03);
+}
+
+.copyActionWrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.utilityButton {
+  min-inline-size: 24px;
+  min-block-size: 32px;
+}
+
+.utilityButton[data-copied] {
+  background-color: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+}
+
+.utilityButton[data-failed] {
+  background-color: #fef2f2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.copyStatusTip {
+  position: absolute;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: #0f172a;
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.copyStatusTip[data-visible] {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.copyStatusTip[data-failed] {
+  background-color: #b91c1c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copyStatusTip {
+    transform: translateX(-50%);
+    transition: opacity 0.15s ease;
+  }
+
+  .copyStatusTip[data-visible] {
+    transform: translateX(-50%);
+  }
+}
+
+.rawJsonPreview {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  max-block-size: 360px;
+  overflow: auto;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #1e293b;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  white-space: pre;
+}
+
+@media (max-width: 960px) {
+  .summaryGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .summaryGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .reportDocumentCard {
+    padding: 16px 18px;
+  }
+}
+
+/* ==========================================================================
+   Inline Distraction Category Chart (Section 2) & Native <details> Accordion
+   ========================================================================== */
+.distractionChartCard {
+  margin: 1.4rem 0;
+  padding: 18px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background-color: #f8fafc;
+}
+
+.distractionChartHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.distractionChartTitle {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.distractionChartHint {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.distractionChartGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.distractionPanel {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background-color: #ffffff;
+}
+
+.distractionPanelHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.distractionPanelTitle {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.distractionPanelSummary {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.distractionFallbackNote {
+  margin: 0 0 10px;
+  font-size: 0.76rem;
+  color: #b45309;
+}
+
+.distractionEmptyText {
+  margin: 8px 0 4px;
+  font-size: 0.84rem;
+  color: #94a3b8;
+}
+
+.distractionBarList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.distractionStaticRow {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background-color: #f8fafc;
+}
+
+.distractionAccordionItem {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background-color: #ffffff;
+  overflow: hidden;
+}
+
+.distractionAccordionItem[open] {
+  border-color: #cbd5e1;
+}
+
+.distractionAccordionSummary {
+  list-style: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.distractionAccordionSummary::-webkit-details-marker {
+  display: none;
+}
+
+.distractionAccordionSummary:hover {
+  background-color: #f8fafc;
+}
+
+.distractionAccordionSummary:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: -2px;
+}
+
+.distractionAccordionSummary::before {
+  content: '';
+  inline-size: 0.95em;
+  block-size: 0.95em;
+  margin-top: 3px;
+  flex-shrink: 0;
+  background-color: #64748b;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M4.22 6.22a.75.75 0 0 1 1.06 0L8 8.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 7.28a.75.75 0 0 1 0-1.06Z'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+  rotate: -90deg;
+}
+
+.distractionAccordionItem[open] > .distractionAccordionSummary::before {
+  rotate: 0deg;
+}
+
+.distractionAccordionItem::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.distractionAccordionItem:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .distractionAccordionSummary::before {
+    transition: rotate 0.2s ease;
+  }
+
+  .distractionAccordionItem::details-content {
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.25s;
+    transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.distractionRowContent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.distractionRowTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.distractionLabel {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0f172a;
+  overflow-wrap: anywhere;
+}
+
+.distractionLabelMuted {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+
+.distractionMetric {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.distractionBarTrack {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background-color: #f1f5f9;
+  overflow: hidden;
+}
+
+.distractionBarFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+.barFillPause {
+  background: linear-gradient(90deg, #fb923c 0%, #ea580c 100%);
+}
+
+.barFillEarlyEnd {
+  background: linear-gradient(90deg, #fb7185 0%, #e11d48 100%);
+}
+
+.barFillMuted {
+  background-color: #94a3b8;
+}
+
+.sourceReasonList {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 10px 28px;
+  border-top: 1px solid #f1f5f9;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sourceReasonItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.sourceReasonText {
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+.sourceReasonMetric {
+  color: #64748b;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .distractionChartGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ==========================================================================
+   Inline Focus Run SVG Box Plot + Dot Plot + 10-Min Histogram (Section 3)
+   ========================================================================== */
+.focusRunChartCard {
+  margin: 1.4rem 0;
+  padding: 18px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background-color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.focusRunChartHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.focusRunChartTitle {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.focusRunChartMeta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.focusRunFigure {
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background-color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.focusRunLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 0.76rem;
+  color: #475569;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: rgba(99, 102, 241, 0.5);
+  border: 1px solid #4f46e5;
+}
+
+.legendBox {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  background-color: #dbeafe;
+  border: 1.5px solid #2563eb;
+}
+
+.legendMedianLine {
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background-color: #1e3a8a;
+}
+
+.legendMeanDiamond {
+  width: 9px;
+  height: 9px;
+  background-color: #ea580c;
+  transform: rotate(45deg);
+}
+
+.focusRunSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.svgAxisTickText {
+  fill: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.fiveNumberGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.statChip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: center;
+}
+
+.statChipMedian {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.statChipMean {
+  background-color: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.statChipLabel {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.statChipValue {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.histogramSection {
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background-color: #ffffff;
+}
+
+.histogramHeader {
+  margin-bottom: 10px;
+}
+
+.histogramTitle {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.histogramList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.histogramRow {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: 10px;
+}
+
+.histogramBinLabel {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #334155;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.histogramBarTrack {
+  display: block;
+  width: 100%;
+  height: 14px;
+  border-radius: 6px;
+  background-color: #f1f5f9;
+  overflow: hidden;
+}
+
+.histogramBarFill {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #93c5fd 0%, #3b82f6 100%);
+}
+
+.histogramBarFillPeak {
+  background: linear-gradient(90deg, #6366f1 0%, #4338ca 100%);
+}
+
+.histogramBinValue {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.histogramBinValuePeak {
+  color: #3730a3;
+  font-weight: 800;
+}
+
+@media (max-width: 720px) {
+  .fiveNumberGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 480px) {
+  .fiveNumberGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .histogramRow {
+    grid-template-columns: 48px minmax(0, 1fr) 84px;
+    gap: 8px;
+  }
+}
+
+/* ==========================================================================
+   Category & Task Work Breakdown Panel
+   ========================================================================== */
+.workBreakdownGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.workBreakdownCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background-color: #ffffff;
+}
+
+.workBreakdownHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.workBreakdownTitle {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.workBreakdownMeta {
+  font-size: 0.78rem;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.workBreakdownList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-block-size: 280px;
+  overflow-y: auto;
+}
+
+.workBreakdownRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.workBreakdownRowTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.workBreakdownLabelGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workBreakdownLabel {
+  color: #1e293b;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workBreakdownCategoryPill {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #475569;
+  background-color: #f1f5f9;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.workBreakdownStats {
+  flex-shrink: 0;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.workBreakdownBarTrack {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background-color: #f1f5f9;
+  overflow: hidden;
+}
+
+.workBreakdownBarFillCategory {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fb923c 0%, #ea580c 100%);
+}
+
+.workBreakdownBarFillTask {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #60a5fa 0%, #2563eb 100%);
+}
+
+@media (max-width: 900px) {
+  .workBreakdownGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

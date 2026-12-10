@@ -1,28 +1,26 @@
-import { Controller, Get, Post, Body, Param, Req, Query } from '@nestjs/common';
+import { Controller, Get, Req, Query } from '@nestjs/common';
 import { AiReportService } from './ai-report.service';
 import { CustomRequest } from 'src/common/middlewares/firebase.middleware';
-import { WeeklyAiReportResponse } from './legacy/dto/weekly-report-response.dto';
+import type {
+  WeeklyReportResponse,
+  WeeklyReportSnapshotLookupResponse,
+} from './report-generation';
 
 @Controller('ai-report')
 export class AiReportController {
   constructor(private readonly aiReportService: AiReportService) {}
 
-  @Post('weekly/experiments')
-  createWeeklyExperiment(
+  @Get('weekly/snapshot')
+  async getWeeklyReportSnapshot(
     @Req() request: CustomRequest,
-    @Body('startDate') startDate?: string,
-    @Body('endDate') endDate?: string,
-  ) {
-    return this.aiReportService.createWeeklyExperiment(
-      request.userEmail,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ): Promise<WeeklyReportSnapshotLookupResponse> {
+    return await this.aiReportService.getWeeklyReportSnapshot({
+      userEmail: request.userEmail,
       startDate,
       endDate,
-    );
-  }
-
-  @Get('weekly/experiments/:id')
-  getWeeklyExperiment(@Req() request: CustomRequest, @Param('id') id: string) {
-    return this.aiReportService.getWeeklyExperiment(request.userEmail, id);
+    });
   }
 
   @Get('weekly')
@@ -30,11 +28,14 @@ export class AiReportController {
     @Req() request: CustomRequest,
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
-  ): Promise<WeeklyAiReportResponse> {
-    return await this.aiReportService.getWeeklyReport(
-      request.userEmail,
+    @Query('refresh') refresh?: string,
+  ): Promise<WeeklyReportResponse> {
+    const shouldRefresh: boolean = refresh === 'true' || refresh === '1';
+    return await this.aiReportService.getWeeklyReport({
+      userEmail: request.userEmail,
       startDate,
       endDate,
-    );
+      refresh: shouldRefresh,
+    });
   }
 }

@@ -1,72 +1,75 @@
 import {
-  type AnyPgColumn,
-  pgTable,
-  pgEnum,
-  uuid,
-  varchar,
-  text,
   boolean,
-  timestamp,
-  jsonb,
-  unique,
-  uniqueIndex,
   integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  varchar,
+  uuid,
+  doublePrecision,
   bigint,
+  unique,
+  AnyPgColumn,
   check,
+  index,
 } from 'drizzle-orm/pg-core';
 import { relations, sql } from 'drizzle-orm';
-import { doublePrecision } from 'drizzle-orm/pg-core';
-import type { Task } from '@doist/todoist-sdk';
+import { Task } from '@doist/todoist-sdk';
 
-//#region Types for JSONB
-type TimersStates = {
+export interface GoalItem {
+  minimum: number;
+  ideal: number;
+}
+
+export interface Goals {
+  weeklyGoal: GoalItem;
+  dailyGoals: GoalItem[];
+}
+
+export interface PauseRecord {
+  start: number;
+  end?: number;
+  reason?: string | null;
+}
+
+export interface TimersStates {
   duration: number;
   pause: {
     totalLength: number;
-    record: { start: number; end: number }[];
+    record: PauseRecord[];
   };
   repetitionCount: number;
   running: boolean;
   startTime: number;
-};
+}
 
-type TaskChangeInfo = {
+export interface TaskChangeInfo {
   id: string;
   taskChangeTimestamp: number;
-};
+}
 
-type CategoryChangeInfo = {
+export interface CategoryChangeInfo {
   categoryName: string;
   categoryChangeTimestamp: number;
   color: string;
   progress: number;
-};
+}
 
-type CycleInfo = {
+export interface CycleInfo {
   totalFocusDuration: number;
   cycleDuration: number;
   cycleStartTimestamp: number;
   veryFirstCycleStartTimestamp: number;
   totalDurationOfSetOfCycles: number;
-};
-
-export interface Goal {
-  minimum: number;
-  ideal: number;
 }
 
-export type DailyGoals = [Goal, Goal, Goal, Goal, Goal, Goal, Goal];
-
-export interface Goals {
-  weeklyGoal: Goal;
-  dailyGoals: DailyGoals;
-}
-
-type Pause = {
-  totalLength: number;
-  record: { start: number; end: number }[];
-};
-//#endregion
+export const sessionSegmentTypeEnum = pgEnum('session_segment_type', [
+  'focus',
+  'pause',
+]);
 
 export const timerSessionKindEnum = pgEnum('timer_session_kind', [
   'pomo',
@@ -74,33 +77,29 @@ export const timerSessionKindEnum = pgEnum('timer_session_kind', [
 ]);
 
 export const users = pgTable('users', {
-  id: uuid().defaultRandom().primaryKey(), // 기존 코드 호환성: 프론트엔드(client)와 DTO에서 이미 ID를 string 타입으로 다루고 있어 타입 변경 비용이 거의 없습니다.
+  id: uuid().defaultRandom().primaryKey(),
   firebaseUid: varchar({ length: 255 }).notNull().unique(),
   userEmail: varchar({ length: 255 }).notNull().unique(),
   userNickname: varchar({ length: 255 }),
 
-  //#region Related to todoist
-  todoistAccessToken: text(),
-  isTodoistIntegrationEnabled: boolean().default(false),
-  currentTaskId: text().default('').notNull(),
-  //#endregion
+  // Todoist
+  todoistAccessToken: varchar({ length: 255 }),
+  isTodoistIntegrationEnabled: boolean().default(false).notNull(),
+  currentTaskId: varchar({ length: 255 }).default('').notNull(),
 
-  //#region Related to Category
-  colorForUncategorized: varchar({
-    length: 7,
-  })
-    .default('#f04005')
-    .notNull(),
+  // Category (대소문자 차이 처리)
+  colorForUncategorized: varchar({ length: 7 }).default('#f04005').notNull(),
   isUncategorizedOnStat: boolean().default(true).notNull(),
-  //#endregion
 
-  //#region Columns required to run a cycle of sessions
-  // Reset when session is finished
+  // JSONB fields
   timersStates: jsonb()
     .$type<TimersStates>()
     .default({
       duration: 25,
-      pause: { totalLength: 0, record: [] },
+      pause: {
+        totalLength: 0,
+        record: [],
+      },
       repetitionCount: 0,
       running: false,
       startTime: 0,
@@ -109,16 +108,11 @@ export const users = pgTable('users', {
   taskChangeInfoArray: jsonb().$type<TaskChangeInfo[]>().default([]).notNull(),
   categoryChangeInfoArray: jsonb()
     .$type<CategoryChangeInfo[]>()
-    .default([
-      {
-        categoryName: 'uncategorized',
-        categoryChangeTimestamp: 0,
-        color: '#f04005',
-        progress: 0,
-      },
-    ])
+    .default([])
     .notNull(),
-  // Reset when a cylce ends
+
+  //#region Flattening cycleSettings
+  // Reset when a cycle ends
   currentCycleInfo: jsonb()
     .$type<CycleInfo>()
     .default({
@@ -137,7 +131,7 @@ export const users = pgTable('users', {
   doesCycleStartAutomatically: boolean().default(false).notNull(),
   //#endregion
 
-  //#region ETC: 그냥 왜 여기있는지 잘 모르겠는 것
+  //#region ETC
   goals: jsonb()
     .$type<Goals>()
     .default({
@@ -158,74 +152,80 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
+export const usersRelations = relations(users, ({ many }) => ({
+  categories: many(categories),
+  cycleSettings: many(cycleSettings),
+  todoistTasks: many(todoistTasks),
+  timerSessions: many(timerSessions),
+  pomodoros: many(pomodoros),
+  sessionSegments: many(sessionSegments),
+  weeklyReportSnapshots: many(weeklyReportSnapshots),
+}));
+
 export const categories = pgTable(
   'categories',
   {
     id: uuid().defaultRandom().primaryKey(),
     userId: uuid()
       .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }), // NOTE: Shouldn't we follow the same column data type as the one we are referencing here? Is uuid selected because the primary key is defined with uuid in the users table?
+      .references(() => users.id, { onDelete: 'cascade' }),
     name: varchar({ length: 255 }).notNull(),
     color: varchar({ length: 7 }).notNull(),
-    // If this isCurrent is true, it is the category for the current session.
     isCurrent: boolean().default(false).notNull(),
     isOnStat: boolean().default(false).notNull(),
   },
   (table) => [
-    // A category name is unique within a user, not across all users.
     unique('categories_user_id_name_unique').on(table.userId, table.name),
-    // 유저당 isCurrent: true 인 활성 카테고리는 오직 1개만 허용 (Partial Unique Index)
     uniqueIndex('categories_user_id_is_current_unique')
       .on(table.userId)
       .where(sql`${table.isCurrent} = true`),
   ],
 );
+export const categoriesRelations = relations(categories, ({ one, many }) => ({
+  user: one(users, {
+    fields: [categories.userId],
+    references: [users.id],
+  }),
+  pomodoros: many(pomodoros),
+  sessionSegments: many(sessionSegments),
+}));
 
 export const cycleSettings = pgTable(
   'cycle_settings',
   {
     id: uuid().defaultRandom().primaryKey(),
-    // NOTE: When migrating cycleSettings documents to pg, a row should have userId. But... its type is uuid and do we have a similar field on the cycleSetting Document?
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     name: varchar({ length: 255 }).notNull(),
     isCurrent: boolean().default(false).notNull(),
-
-    // NOTE: Flattening하고, API수준에서 object로 만들어서 보내주는게 좋다고 함.
     pomoDuration: integer().default(25).notNull(),
     shortBreakDuration: integer().default(5).notNull(),
     longBreakDuration: integer().default(15).notNull(),
     numOfPomo: integer().default(4).notNull(),
     numOfCycle: integer().default(1).notNull(),
-
-    //#region QQQ: 이렇게 하면 default값이 null로 되나?
-    // doublePrecision()에 .notNull()이나 .default(...)를 붙이지 않았으므로:
-    // DB 기본값은 NULL
-    // INSERT 시 해당 필드를 생략하면 NULL
-    // TypeScript 조회 타입은 number | null
-    // 명시적으로 undefined를 넣어도 보통 컬럼이 생략되어 NULL
-    //#endregion
-    // NOTE: 세팅 만들자마자 어떤 default 숫자를 부여하는게 옳지 않다고 생각. 정보가 없는거지 0이나 1을 주는것은 그 자체로 의미부여가 되니까.. 그냥 unknown의 의미로서 NULL이 맞다.
-    averageAdherenceRate: doublePrecision(), // client/src/Pages/Main/Timer-Related/TimerController/TimerController.tsx:L383
-
-    //#region  NOTE: 당장 필요 없어보여서 comment함. mongodb에는 어떻게 들어가있음...
-    // createdAt: timestamp().defaultNow().notNull(),
-    // updatedAt: timestamp().defaultNow().notNull(),
-    //#endregion
+    averageAdherenceRate: doublePrecision(),
   },
   (table) => [
     unique('cycle_settings_user_id_name_unique').on(table.userId, table.name),
-    // 유저당 isCurrent: true 인 활성 사이클 설정은 오직 1개만 허용 (Partial Unique Index)
     uniqueIndex('cycle_settings_user_id_is_current_unique')
       .on(table.userId)
       .where(sql`${table.isCurrent} = true`),
   ],
 );
+export const cycleSettingsRelations = relations(
+  cycleSettings,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [cycleSettings.userId],
+      references: [users.id],
+    }),
+    cycleRecords: many(cycleRecords),
+  }),
+);
 
 export const cycleRecords = pgTable('cycle_records', {
   id: uuid().defaultRandom().primaryKey(),
-  // TODO: 지금은 cascade delete하는데, cycleSetting이 만약에 cycleRecords를 '유의미' 하게 많이 row를 가지고 있다면, keep해두는게 데이터 분석에 좋을 듯.
   cycleSettingId: uuid()
     .notNull()
     .references(() => cycleSettings.id, { onDelete: 'cascade' }),
@@ -234,14 +234,18 @@ export const cycleRecords = pgTable('cycle_records', {
   start: bigint({ mode: 'number' }).notNull(),
   end: bigint({ mode: 'number' }).notNull(),
 });
+export const cycleRecordsRelations = relations(cycleRecords, ({ one }) => ({
+  cycleSetting: one(cycleSettings, {
+    fields: [cycleRecords.cycleSettingId],
+    references: [cycleSettings.id],
+  }),
+}));
 
 export const rooms = pgTable('rooms', {
   id: uuid().defaultRandom().primaryKey(),
   name: varchar({ length: 255 }).notNull(),
-  isPermanent: boolean().default(false).notNull(), // TODO: authorization
+  isPermanent: boolean().default(false).notNull(),
   maxPeers: integer().default(4).notNull(),
-
-  // Connected peers are runtime WebRTC state and stay in Room.peers in memory.
   createdAt: timestamp().defaultNow().notNull(),
   updatedAt: timestamp()
     .defaultNow()
@@ -257,20 +261,13 @@ export const todoistTasks = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     todoistTaskId: text().notNull(),
-
-    // 이 단순 FK는 부모 Task가 존재한다는 것만 보장하고, 부모와 자식이 같은 userId를 갖는지는 보장하지 않는다.
-    // DB에서 동일 사용자까지 강제하려면 (id, userId)에 UNIQUE 제약을 추가하고,
-    // (parentTaskId, userId) -> (id, userId) 형태의 복합 FK를 정의해야 한다.
-    // parentTaskId가 NULL이면 PostgreSQL의 기본 MATCH SIMPLE 규칙에 따라 복합 FK 검사도 통과하므로 root Task를 표현할 수 있다.
-    // 지금은 마이그레이션을 단순하게 유지하고, 동기화 서비스가 같은 사용자의 todoistTaskId 안에서 부모를 찾도록 한다.
     parentTaskId: uuid().references((): AnyPgColumn => todoistTasks.id, {
       onDelete: 'set null',
     }),
-
-    taskData: jsonb().$type<Task>(), // 기존 Pomodoro in mongodb에는 taskId만 있고 Task객체는 없으므로, migration때문에 notNull()은 생략.
+    taskData: jsonb().$type<Task>(),
     totalFocusDuration: integer().default(0).notNull(),
-    isActive: boolean().default(true).notNull(), // What does "Active" mean in this context?
-    syncedAt: timestamp({ withTimezone: true }).defaultNow(), // 최초 동기화 직전까지는 값이 없으므로 Nullable.
+    isActive: boolean().default(true).notNull(),
+    syncedAt: timestamp({ withTimezone: true }).defaultNow(),
   },
   (table) => [
     unique('todoist_tasks_user_id_todoist_task_id_unique').on(
@@ -279,7 +276,27 @@ export const todoistTasks = pgTable(
     ),
   ],
 );
+export const todoistTasksRelations = relations(
+  todoistTasks,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [todoistTasks.userId],
+      references: [users.id],
+    }),
+    pomodoros: many(pomodoros),
+    children: many(todoistTasks, {
+      relationName: 'todoistTasksParentChildren',
+    }),
+    parent: one(todoistTasks, {
+      fields: [todoistTasks.parentTaskId],
+      references: [todoistTasks.id],
+      relationName: 'todoistTasksParentChildren',
+    }),
+    sessionSegments: many(sessionSegments),
+  }),
+);
 
+// NOTE: if plannedDuration < timeCountedDown -> isEarlyEnded === true is not a problem.
 export const timerSessions = pgTable(
   'timer_sessions',
   {
@@ -291,112 +308,71 @@ export const timerSessions = pgTable(
     startTime: bigint({ mode: 'number' }).notNull(),
     endTime: bigint({ mode: 'number' }).notNull(),
     timeCountedDown: bigint({ mode: 'number' }).notNull(),
-
-    // NOTE: JSONB keeps the MongoDB migration and Timeline read path simple.
-    // If pause events become an analytics target, normalize them into a
-    // session_pauses table and calculate totalLength with an aggregate query
-    // or maintain it as a cached aggregate in the same transaction.
-    pause: jsonb()
-      .$type<Pause>()
-      .default({ totalLength: 0, record: [] })
-      .notNull(),
+    plannedDuration: bigint({ mode: 'number' }),
+    editedDuration: bigint({ mode: 'number' }).default(0),
+    isEarlyEnded: boolean().default(false).notNull(),
+    earlyEndReason: text(),
+    totalPauseLength: bigint({ mode: 'number' }).default(0).notNull(),
   },
   (table) => [
     uniqueIndex('timer_sessions_user_id_start_time_index').on(
       table.userId,
       table.startTime.desc(),
     ),
-  ],
-);
-
-// 드래프트: 실제 저장 API는 아직 기존 timerSessions를 사용한다.
-// 새 저장 경로 도입 시 트랜잭션 검증과 필요한 DB 제약/트리거로 보장할 조건:
-// - totalPauseLength = COALESCE(SUM(sessionPauses.duration), 0)
-// - 모든 pause 구간이 부모 세션의 시작/종료 시각 안에 존재
-// - 같은 세션의 pause 구간이 서로 겹치지 않음
-// 아래 행 단위 CHECK만으로는 이 조건들을 보장하지 않는다.
-export const timerSessions_new = pgTable(
-  'timer_sessions_new',
-  {
-    id: uuid().defaultRandom().primaryKey(),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    kind: timerSessionKindEnum().notNull(),
-
-    startTime: bigint({ mode: 'number' }).notNull(),
-    endTime: bigint({ mode: 'number' }).notNull(),
-    timeCountedDown: bigint({ mode: 'number' }).notNull(),
-
-    // 시작 시점 설정의 ms 스냅샷. 이후 설정 변경과 무관하게 보존한다.
-    // 레거시 timer_sessions에는 이 값이 없다. NULL은 모름이고, 0이 아니다.
-    plannedDuration: bigint({ mode: 'number' }),
-    // +5/-5 변경량의 합(ms). 음수 허용; 최종 목표는 plannedDuration + editedDuration.
-    // default 0은 컬럼을 생략한 새 INSERT용이다. 레거시 백필은 NULL을 명시한다.
-    editedDuration: bigint({ mode: 'number' }).default(0),
-
-    // Client Pause.totalLength. Closed pauses only; an open pause is not in this payload.
-    totalPauseLength: bigint({ mode: 'number' }).default(0).notNull(),
-    isEarlyEnded: boolean().default(false).notNull(),
-    earlyEndReason: text(),
-  },
-  (table) => [
-    uniqueIndex('timer_sessions_new_user_id_start_time_index').on(
-      table.userId,
-      table.startTime.desc(),
-    ),
     check(
-      'timer_sessions_new_end_after_start',
+      'timer_sessions_end_after_start',
       sql`${table.endTime} >= ${table.startTime}`,
     ),
     check(
-      'timer_sessions_new_planned_duration_nonnegative',
+      'timer_sessions_planned_duration_nonnegative',
       sql`${table.plannedDuration} >= 0`,
     ),
     check(
-      'timer_sessions_new_target_duration_nonnegative',
+      'timer_sessions_target_duration_nonnegative',
       sql`${table.plannedDuration} + ${table.editedDuration} >= 0`,
     ),
     check(
-      'timer_sessions_new_countdown_nonnegative',
+      'timer_sessions_countdown_nonnegative',
       sql`${table.timeCountedDown} >= 0`,
     ),
     check(
-      'timer_sessions_new_pause_length_nonnegative',
+      'timer_sessions_pause_length_nonnegative',
       sql`${table.totalPauseLength} >= 0`,
     ),
-    // OR 오른쪽은 text 자체가 아니라 (earlyEndReason IS NULL)의 boolean 결과다.
-    // 이유가 NULL이면 true, 이유가 있으면 false이므로 OR 양쪽 모두 boolean이다.
-    // isEarlyEnded=false이고 이유가 있으면 false OR false → CHECK 위반으로 저장 거부.
-    // isEarlyEnded=false이고 이유가 NULL이면 false OR true → 저장 허용.
-    // isEarlyEnded=true이면 이유 유무와 관계없이 true → 저장 허용. 이유는 선택 사항이다.
     check(
-      'timer_sessions_new_early_end_reason_valid',
+      'timer_sessions_early_end_reason_valid',
       sql`${table.isEarlyEnded} OR ${table.earlyEndReason} IS NULL`,
     ),
   ],
 );
+export const timerSessionsRelations = relations(
+  timerSessions,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [timerSessions.userId],
+      references: [users.id],
+    }),
+    pomodoros: many(pomodoros),
+    segments: many(sessionSegments),
+    pauses: many(sessionPauses),
+  }),
+);
 
-// DESIGN: kind describes the session that was paused.
-// It does not describe the pause. One session is pomo or break for its whole life,
-// so every pause in it inherits that fact through timer_session_id.
 export const sessionPauses = pgTable(
   'session_pauses',
   {
     id: uuid().defaultRandom().primaryKey(),
     timerSessionId: uuid()
       .notNull()
-      .references(() => timerSessions_new.id, { onDelete: 'cascade' }),
+      .references(() => timerSessions.id, { onDelete: 'cascade' }),
     startTime: bigint({ mode: 'number' }).notNull(),
     endTime: bigint({ mode: 'number' }).notNull(),
-    // Payload record has no duration. Stored at insert as end_time - start_time.
     duration: bigint({ mode: 'number' })
       .generatedAlwaysAs(sql`end_time - start_time`)
       .notNull(),
     reason: text(),
   },
   (table) => [
-    // 한 세션에서 같은 startTime은 한 행. startTime === endTime인 0ms pause는 허용한다.
     uniqueIndex('session_pauses_session_id_start_time_index').on(
       table.timerSessionId,
       table.startTime,
@@ -407,6 +383,12 @@ export const sessionPauses = pgTable(
     ),
   ],
 );
+export const sessionPausesRelations = relations(sessionPauses, ({ one }) => ({
+  timerSession: one(timerSessions, {
+    fields: [sessionPauses.timerSessionId],
+    references: [timerSessions.id],
+  }),
+}));
 
 export const pomodoros = pgTable(
   'pomodoros',
@@ -421,13 +403,11 @@ export const pomodoros = pgTable(
     isDummy: boolean().default(false).notNull(),
     categoryId: uuid().references(() => categories.id, {
       onDelete: 'set null',
-    }), // TODO: category를 삭제했다고 기록이 어떤 category에 관한 것이었나를 지우는게 맞아?... 이름으로도 남겨두는게 어때?
+    }),
     todoistTaskId: uuid().references(() => todoistTasks.id),
-
-    // IMPT:
-    // Nullable because some legacy Pomodoros cannot be matched to a deleted or
-    // missing MongoDB TodayRecord. New records should always provide this FK.
-    timerSessionId: uuid().references(() => timerSessions.id),
+    timerSessionId: uuid().references(() => timerSessions.id, {
+      onDelete: 'set null',
+    }),
   },
   (table) => [
     uniqueIndex('pomodoros_user_id_start_time_index').on(
@@ -436,100 +416,6 @@ export const pomodoros = pgTable(
     ),
   ],
 );
-
-//#region Relations
-export const usersRelations = relations(users, ({ many }) => ({
-  categories: many(categories),
-  cycleSettings: many(cycleSettings),
-  todoistTasks: many(todoistTasks),
-  timerSessions: many(timerSessions),
-  timerSessionsNew: many(timerSessions_new),
-  pomodoros: many(pomodoros),
-}));
-
-export const categoriesRelations = relations(categories, ({ one, many }) => ({
-  // Users is a parent table since the userId field of categories is referencing users table's primary key field, "id".
-  user: one(users, {
-    fields: [categories.userId],
-    references: [users.id],
-  }),
-  pomodoros: many(pomodoros),
-}));
-
-export const cycleSettingsRelations = relations(
-  cycleSettings,
-  ({ one, many }) => ({
-    user: one(users, {
-      fields: [cycleSettings.userId],
-      references: [users.id],
-    }),
-    cycleRecords: many(cycleRecords),
-  }),
-);
-
-export const cycleRecordsRelations = relations(cycleRecords, ({ one }) => ({
-  cycleSetting: one(cycleSettings, {
-    fields: [cycleRecords.cycleSettingId],
-    references: [cycleSettings.id],
-  }),
-}));
-
-export const todoistTasksRelations = relations(
-  todoistTasks,
-  ({ one, many }) => ({
-    user: one(users, {
-      fields: [todoistTasks.userId],
-      references: [users.id],
-    }),
-    parent: one(todoistTasks, {
-      fields: [todoistTasks.parentTaskId],
-      references: [todoistTasks.id],
-      relationName: 'taskHierarchy',
-    }),
-    children: many(todoistTasks, {
-      relationName: 'taskHierarchy',
-    }),
-    pomodoros: many(pomodoros),
-  }),
-);
-
-// 사실 pomodoro라고 하면 그냥... timer session과 동치 아니냐고 생각할 수 있지만, session중에 pause도 섞일 수 있고, 카테고리나 task때문에 pause제외하고도 하나의 session에서
-// 여러개의 pomodoro로 쪼개야하는 경우가 있기 때문에, 1 : Many 관계가 맞다.
-// TODO: 관계를 좀 API Req 던질 때 한번에 저장가능하게 해야할듯?... 어떻게 지금 이 session 데이터에다가 category와 task 조합만 있으면,
-// 계산이 가능하니까... 그런데 지금 API Route 두개를 만들어서 각자 하고있는데... (MongoDB시절에는 Relationship을 정의하지 않았고 할 생각도 없었기 때문에),
-// 지금은 관계를 처음부터 강제하기 위해서 API Route하나로 잡고 계산을 FE에서 해서 보내는게 좋을 듯... 서버 resource 아끼게.
-// TODO: 관련 두 API Route을 찾아
-export const timerSessionsRelations = relations(
-  timerSessions,
-  ({ one, many }) => ({
-    user: one(users, {
-      fields: [timerSessions.userId],
-      references: [users.id],
-    }),
-    pomodoros: many(pomodoros),
-  }),
-);
-
-export const timerSessionsNewRelations = relations(
-  timerSessions_new,
-  ({ one, many }) => ({
-    user: one(users, {
-      fields: [timerSessions_new.userId],
-      references: [users.id],
-    }),
-    pauses: many(sessionPauses),
-    // pomodoros의 FK는 아직 기존 timerSessions를 참조하므로 여기에는 연결하지 않는다.
-    // 실제 FK 전환 시 break 세션에 pomodoro가 연결되지 않도록 저장 경로에서 검증한다.
-  }),
-);
-
-export const sessionPausesRelations = relations(sessionPauses, ({ one }) => ({
-  timerSession: one(timerSessions_new, {
-    fields: [sessionPauses.timerSessionId],
-    references: [timerSessions_new.id],
-  }),
-}));
-
 export const pomodorosRelations = relations(pomodoros, ({ one }) => ({
   user: one(users, {
     fields: [pomodoros.userId],
@@ -548,4 +434,174 @@ export const pomodorosRelations = relations(pomodoros, ({ one }) => ({
     references: [timerSessions.id],
   }),
 }));
-//#endregion
+
+export const sessionSegments = pgTable(
+  'session_segments',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    userId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    timerSessionId: uuid().references(() => timerSessions.id, {
+      onDelete: 'set null',
+    }),
+    sequenceOrder: integer().notNull(),
+    type: sessionSegmentTypeEnum().notNull(),
+    startTime: bigint({ mode: 'number' }).notNull(),
+    // DESIGN: sessionSegments.type === "focus" && parent인 timerSessions.kind === "pomo" 인 것들을 sort하면 view가 나오나? ...
+    duration: bigint({ mode: 'number' }).notNull(),
+    endTime: bigint({ mode: 'number' })
+      .generatedAlwaysAs(sql`start_time + duration`)
+      .notNull(),
+    categoryName: varchar({ length: 255 }),
+    categoryId: uuid().references(() => categories.id, {
+      onDelete: 'set null',
+    }),
+    taskId: text(),
+    taskContent: text(),
+    todoistTaskId: uuid().references(() => todoistTasks.id, {
+      onDelete: 'set null',
+    }),
+    reason: text(),
+  },
+  (table) => [
+    uniqueIndex('session_segments_session_id_sequence_order_index').on(
+      table.timerSessionId,
+      table.sequenceOrder,
+    ),
+    index('session_segments_session_id_start_time_index').on(
+      table.timerSessionId,
+      table.startTime,
+    ),
+    index('session_segments_user_id_start_time_index').on(
+      table.userId,
+      table.startTime,
+    ),
+    check('session_segments_duration_nonnegative', sql`${table.duration} >= 0`),
+  ],
+);
+export const sessionSegmentsRelations = relations(
+  sessionSegments,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [sessionSegments.userId],
+      references: [users.id],
+    }),
+    timerSession: one(timerSessions, {
+      fields: [sessionSegments.timerSessionId],
+      references: [timerSessions.id],
+    }),
+    category: one(categories, {
+      fields: [sessionSegments.categoryId],
+      references: [categories.id],
+    }),
+    todoistTask: one(todoistTasks, {
+      fields: [sessionSegments.todoistTaskId],
+      references: [todoistTasks.id],
+    }),
+  }),
+);
+
+/**
+ * Immutable snapshot table for AI Weekly Reports and A/B Experiments (Lazy Caching & Experiment Archiving).
+ *
+ * [Core Purposes]
+ * 1. Standard Weekly Report Caching: Persists computed statistical metrics and generated markdown to prevent costly repeated LLM calls.
+ * 2. A/B Research Lab Archiving: Preserves complete experiment metadata (prompts, model configurations, token consumption, variants) for reproducibility.
+ */
+export const weeklyReportSnapshots = pgTable(
+  'weekly_report_snapshots',
+  {
+    /**
+     * Unique identifier for the snapshot record (UUID v4)
+     */
+    id: uuid().defaultRandom().primaryKey(),
+
+    /**
+     * Foreign key referencing the owning user (users.id, cascading on delete)
+     */
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+
+    /**
+     * Snapshot identifier and cache key (forms a composite unique index with userId)
+     *
+     * [Storage Formats & Use Cases]
+     * 1) Standard Weekly Report:
+     *    - Format: `${startDateStr}:${endTimestamp}:${promptVersion}:${fingerprint}` (e.g. '2026-10-26:1793545199999:v4.0.0:3a1b...')
+     *    - Serves as a deterministic cache key across identical time ranges, prompt versions, and underlying session data.
+     *    - (Legacy format: plain ISO week start date string '2026-09-28')
+     * 2) A/B Comparison Experiment (Research Lab):
+     *    - Format: `ab:${experimentId}` (e.g. 'ab:7a2e4b3c-...')
+     *    - Used as a lookup identifier when reloading or sharing a specific experiment run via URL parameters or history selectors.
+     */
+    weekStart: text().notNull(),
+
+    /**
+     * Reference timezone applied during weekly session aggregation and calendar boundary calculations
+     * (Defaults to 'Asia/Seoul' for KST Monday 00:00:00 - Sunday 23:59:59 boundary partitioning)
+     */
+    timezone: text().default('Asia/Seoul').notNull(),
+
+    /**
+     * Quantitative metrics precomputed before invoking the LLM (JSONB)
+     * - Stored data: Total focus duration, session counts, category distributions, pause statistics, and time slot breakdowns (WeeklyReportInput.current.overview or ProcessWeeklySummary).
+     * - Purpose: Restores UI dashboards and statistical charts instantly without re-calling the LLM.
+     */
+    metrics: jsonb().notNull(),
+
+    /**
+     * Productivity pattern signals discovered via heuristics/rule-based detectors (JSONB)
+     * - Discovered anomalies or behavioral patterns from SignalDetector.
+     * - (In current V4 and A/B experiment pipelines, the LLM extracts insights directly from session data, so this primarily stores an empty array [] for legacy compatibility)
+     */
+    signals: jsonb().notNull(),
+
+    /**
+     * Complete LLM report outputs and execution artifacts (JSONB, polymorphic storage)
+     *
+     * [Stored Payload Structures]
+     * 1) Standard Weekly Report Mode:
+     *    - `{ processText: string, pomodoroText: string }`
+     *    - Process-based analysis markdown and pomodoro-only markdown report strings.
+     * 2) A/B Experiment Mode (Full WeeklyExperiment / ExperimentRecord bundle):
+     *    - `result`: Experiment metadata (Variant A/B markdown reports, temperature: 0.4, model, displayOrder, period, protocol version, etc.)
+     *    - `inputs`: Normalized datasets fed into the LLM ({ A: WeeklyReportInput, B: WeeklyReportInput + EDA })
+     *    - `prompts`: Verbatim system and user prompts used ({ A: string, B: string })
+     *    - `calls`: Actual Gemini API invocation logs and token usage metrics ({ A: ExperimentCall[], B: ExperimentCall[] })
+     * 3) Legacy Mode: Single AI report object adhering to WeeklyReportSchema.
+     */
+    report: jsonb().notNull(),
+
+    /**
+     * Version identifier of the prompt template used for report generation
+     * - Standard Report: e.g. 'v4.0.0' (cache is invalidated and regenerated when the prompt version bumps)
+     * - A/B Experiment: e.g. 'ab-1.1.0' (experiment protocol version)
+     */
+    promptVersion: text().notNull(),
+
+    /**
+     * Model identifier of the LLM used for text generation
+     * - e.g. 'gemini-3.5-flash-lite', 'gemini-2.5-flash'
+     * - Used for audit tracking, cost/token accounting, and post-hoc quality evaluations across models.
+     */
+    model: text().notNull(),
+
+    /**
+     * Timestamp when the snapshot was first created and persisted (UTC with timezone)
+     * - Adheres to immutable record principles; has no updatedAt column.
+     */
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique('weekly_report_user_week_unique').on(table.userId, table.weekStart),
+  ],
+);
+export const weeklyReportSnapshotsRelations = relations(
+  weeklyReportSnapshots,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [weeklyReportSnapshots.userId],
+      references: [users.id],
+    }),
+  }),
+);

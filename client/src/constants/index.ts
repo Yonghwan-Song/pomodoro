@@ -52,6 +52,7 @@ export const RESOURCE = {
   CATEGORIES: '/categories',
   CYCLE_SETTINGS: '/cycle-settings',
   TODOIST: '/todoist',
+  AI_REPORT: '/ai-report',
 };
 export const SUB_SET = {
   TODAY_TOTAL: '/today/total',
@@ -70,6 +71,7 @@ export const SUB_SET = {
   TASKS: '/tasks',
   CURRENT_TASK_ID: '/current-task-id',
   TASK_CHANGE_INFO_ARRAY: '/task-change-info-array',
+  WEEKLY: '/weekly',
 };
 
 //#endregion

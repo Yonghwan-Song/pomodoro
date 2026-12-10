@@ -1,187 +1,232 @@
 import { axiosInstance } from '../axios-and-error-handling/axios-instances';
-import { RESOURCE } from '../constants';
+import { RESOURCE, SUB_SET } from '../constants';
 
 /**
  * ============================================================================
- * 🧪 A/B Experiment Variant Result Interface
+ * 📊 Weekly AI Report v2 Contracts (Stage 3 Payload + Stage 4 Markdown Report)
  * ============================================================================
- *
- * Holds the LLM generation result, execution status, and audit metadata
- * for an individual variant: Variant A (Baseline) or Variant B (EDA + CoT).
+ * Mirrors `nest-server/src/ai-report/report-formatting/types.ts` and
+ * `nest-server/src/ai-report/report-generation/types.ts`.
  */
-export interface ExperimentVariant {
-  /**
-   * Status of report generation
-   * - 'success': The LLM call succeeded and the markdown text was parsed successfully.
-   * - 'failed': Generation failed due to network errors, timeouts, token limits, or parsing errors.
-   */
-  status: 'success' | 'failed';
 
-  /**
-   * The final generated Korean Markdown report string
-   * - Rendered on the frontend using ReactMarkdown.
-   * - If no sessions exist for the period, contains a fixed fallback notice.
-   */
-  report: string;
+export type TimePeriodBucket = 'morning' | 'afternoon' | 'evening';
 
-  /**
-   * Error message displayed to the user if generation failed (null on success)
-   */
-  error: string | null;
+export type DayOfWeekKst =
+  | 'mon'
+  | 'tue'
+  | 'wed'
+  | 'thu'
+  | 'fri'
+  | 'sat'
+  | 'sun';
 
-  /**
-   * The specific prompt version used to generate this variant
-   * - Variant A: Baseline narrative prompt version (e.g. 'v4.0.0')
-   * - Variant B: EDA statistical lens and CoT analytical prompt version (e.g. 'eda-grounded-1.1.0')
-   */
-  promptVersion: string;
+export type ReasonCategorizationStatus =
+  | 'categorized'
+  | 'skipped_empty'
+  | 'fallback_raw';
 
-  /**
-   * SHA-256 hash of the input dataset fed into this variant
-   * - Serves as an integrity checksum ensuring that the report was generated from unchanged input data.
-   */
-  inputHash: string;
+export interface FormattedFocusEfficiency {
+  sessionCount: number;
+  totalSessionMinutes: number;
+  totalFocusMinutes: number;
+  totalPauseMinutes: number;
+  focusRatePercent: number | null;
+  pauseRatePercent: number | null;
 }
 
-/**
- * ============================================================================
- * 🔬 Weekly Report A/B Research Lab Experiment Data Bundle (WeeklyExperiment)
- * ============================================================================
- *
- * [Concept & Purpose]
- * Evaluates which of two distinct prompt strategies and data representations
- * (Variant A vs Variant B) produces deeper, more actionable weekly productivity insights
- * from the exact same focus sessions. Bundles the complete execution environment,
- * input datasets, prompts, generated outputs, and LLM call logs/token receipts.
- */
-export interface WeeklyExperiment {
-  /**
-   * Type discriminator tag (Discriminated Union)
-   * - Identifies this response as an A/B research experiment rather than a standard weekly report.
-   */
-  kind: 'weekly-ab-experiment';
+export interface FormattedPauseMetrics {
+  pauseCount: number;
+  totalPauseMinutes: number;
+  avgPauseMinutes: number | null;
+  medianPauseMinutes: number | null;
+  maxPauseMinutes: number | null;
+}
 
-  /**
-   * Experiment metadata, parameters, and generated report summaries
-   */
-  result: {
-    /**
-     * Unique identifier assigned to this single experiment run (UUID v4)
-     * - Used as the lookup key for deep-link sharing (`?experiment=<id>`)
-     *   and the "Saved Runs" dropdown selector.
-     */
-    id: string;
+export interface FormattedRawPauseReason {
+  reason: string | null;
+  count: number;
+  totalMinutes: number;
+  durationSharePercent: number;
+}
 
-    /**
-     * Overall A/B experiment pipeline protocol version (e.g. 'ab-1.1.0')
-     */
-    version: string;
+export interface FormattedCategorizedPauseReason {
+  category: string | null;
+  count: number;
+  totalMinutes: number;
+  durationSharePercent: number;
+  sourceReasons: FormattedRawPauseReason[];
+}
 
-    /**
-     * Timestamp when the experiment was executed and results produced (ISO 8601 string)
-     */
-    createdAt: string;
+export interface FormattedReasonCategorization<TCategory, TRaw> {
+  status: ReasonCategorizationStatus;
+  isFallback: boolean;
+  errorMessage: string | null;
+  categories: TCategory[];
+  rawStats: TRaw[];
+}
 
-    /**
-     * Time period analyzed in the experiment
-     */
-    period: {
-      /** Week start date (Monday, YYYY-MM-DD) */
-      startDateKst: string;
-      /** Week end date inclusive (Sunday, YYYY-MM-DD) */
-      endDateInclusiveKst: string;
-      /** Reference timezone (defaults to 'Asia/Seoul') */
-      timezone: string;
-    };
+export type FormattedPauseReasonCategorization = FormattedReasonCategorization<
+  FormattedCategorizedPauseReason,
+  FormattedRawPauseReason
+>;
 
-    /**
-     * LLM model name used for report generation
-     * - e.g. 'gemini-3.5-flash-lite', 'gemini-2.5-flash'
-     */
-    model: string;
+export interface FormattedCompletionMetrics {
+  totalPomoSessionCount: number;
+  plannedSessionCount: number;
+  completedOrExceededCount: number;
+  shortenedAndCompletedCount: number;
+  genuineEarlyEndedCount: number;
+  unknownPlanCount: number;
+  allEarlyEndedCount: number;
+  plannedCompletionRatePercent: number | null;
+  shortenedCompletionRatePercent: number | null;
+  genuineEarlyEndRatePercent: number | null;
+  planMissRatePercent: number | null;
+  medianFocusMinutes: number | null;
+}
 
-    /**
-     * LLM sampling temperature parameter (0.0 to 2.0)
-     *
-     * [Concept]
-     * - Controls creativity vs determinism in token selection.
-     * - Near 0.0: Strict, deterministic, and conservative. Selects only highest-probability tokens (best for math/code/factual reporting).
-     * - 1.0 or higher: Highly creative and diverse, but increases the risk of hallucination.
-     * - Set to 0.4: Calibrated balance that stays firmly grounded in empirical session data while ensuring natural, articulate phrasing.
-     */
-    temperature: number;
+export interface FormattedRawEarlyEndReason {
+  reason: string | null;
+  count: number;
+  countSharePercent: number;
+}
 
-    /**
-     * SHA-256 fingerprint of the raw timer sessions and segment records
-     * - Guarantees data immutability and reproducibility when verifying or re-evaluating the run.
-     */
-    sourceSnapshotHash: string;
+export interface FormattedCategorizedEarlyEndReason {
+  category: string | null;
+  count: number;
+  countSharePercent: number;
+  sourceReasons: FormattedRawEarlyEndReason[];
+}
 
-    /**
-     * Algorithm version for initial session duration and pause aggregations
-     */
-    calculationVersion: string;
+export type FormattedEarlyEndReasonCategorization =
+  FormattedReasonCategorization<
+    FormattedCategorizedEarlyEndReason,
+    FormattedRawEarlyEndReason
+  >;
 
-    /**
-     * Version of the EDA (Exploratory Data Analysis) algorithm used for Variant B
-     * - Covers quantiles (P25/Median/P75/P90), pause bin distributions, retention rates, and factor decomposition formulas.
-     */
-    edaVersion: string;
+export interface FormattedFocusDurationRecommendations {
+  conservativeMinutes: number;
+  recommendedMinutes: number;
+  challengeMinutes: number;
+}
 
-    /**
-     * Indicates whether this experiment was successfully persisted into the PostgreSQL DB
-     * (`weekly_report_snapshots` table, `weekStart = ab:<id>`)
-     */
-    saved: boolean;
+export interface FormattedFocusRunDistributionBin {
+  label: string;
+  count: number;
+  sharePercent: number;
+}
 
-    /**
-     * Visual column display order on the UI (e.g. ['A', 'B'] or ['B', 'A'])
-     *
-     * [Blind Evaluation Mechanism]
-     * - If users know "Left is A (baseline) and Right is B (advanced)", cognitive bias skews evaluation.
-     * - The backend randomly shuffles this array with a 50% probability so the frontend renders columns blindly.
-     */
-    displayOrder: ('A' | 'B')[];
+export interface FormattedFocusRunMetrics {
+  validRunCount: number;
+  excludedShortRunCount: number;
+  minFocusRunMinutes: number | null;
+  q1FocusRunMinutes: number | null;
+  medianFocusRunMinutes: number | null;
+  meanFocusRunMinutes: number | null;
+  q3FocusRunMinutes: number | null;
+  maxFocusRunMinutes: number | null;
+  iqrFocusRunMinutes: number | null;
+  recommendations: FormattedFocusDurationRecommendations | null;
+}
 
-    /**
-     * Individual generation results and cards for Variant A and Variant B
-     */
-    variants: {
-      /** Variant A: Baseline narrative report */
-      A: ExperimentVariant;
-      /** Variant B: EDA statistical lens and CoT analytical report */
-      B: ExperimentVariant;
-    };
+export interface GroupedMetricSection<TMetrics> {
+  total: TMetrics;
+  byTimePeriod: Record<TimePeriodBucket, TMetrics>;
+  byDayOfWeek: Record<DayOfWeekKst, TMetrics>;
+}
+
+export interface FormattedCategoryFocusStat {
+  categoryName: string | null;
+  sessionCount: number;
+  totalSessionMinutes: number;
+  totalFocusMinutes: number;
+  totalPauseMinutes: number;
+  focusSharePercent: number;
+  focusRatePercent: number | null;
+  pauseCount: number;
+}
+
+export interface FormattedTaskFocusStat {
+  taskId: string | null;
+  taskContent: string | null;
+  categoryName: string | null;
+  sessionCount: number;
+  totalSessionMinutes: number;
+  totalFocusMinutes: number;
+  totalPauseMinutes: number;
+  focusSharePercent: number;
+  focusRatePercent: number | null;
+  pauseCount: number;
+}
+
+export interface FormattedWorkBreakdown {
+  categories: FormattedCategoryFocusStat[];
+  tasks: FormattedTaskFocusStat[];
+  totalTaskCount: number;
+}
+
+export interface WeeklyReportPayload {
+  period: {
+    startDate: string;
+    endDate: string;
+    timezone: 'Asia/Seoul';
   };
+  hasData: boolean;
+  hasAnyReasonFallback: boolean;
+  focusEfficiency: GroupedMetricSection<FormattedFocusEfficiency>;
+  pause: GroupedMetricSection<FormattedPauseMetrics> & {
+    reasons: FormattedPauseReasonCategorization;
+  };
+  completion: GroupedMetricSection<FormattedCompletionMetrics> & {
+    earlyEndReasons: FormattedEarlyEndReasonCategorization;
+  };
+  focusRun: GroupedMetricSection<FormattedFocusRunMetrics> & {
+    distributionBins: FormattedFocusRunDistributionBin[];
+    sortedRunMinutes: number[];
+  };
+  workBreakdown: FormattedWorkBreakdown;
+}
 
-  /**
-   * The input datasets fed to the LLM as source context
-   * - A: Standard normalized dataset (totals, categories, time slot breakdowns, session storylines)
-   * - B: Standard dataset augmented with EDA statistical metrics
-   * - Inspected in "View Analysis Details" and included in JSON export.
-   */
-  inputs: { A: unknown; B: unknown };
+export type WeeklyAiReportStatus =
+  | 'generated'
+  | 'skipped_no_data'
+  | 'failed_llm';
 
-  /**
-   * Full system and user prompts dispatched to the LLM
-   * - A: FREE_REPORT_SYSTEM_PROMPT (Productivity coach persona, baseline narrative guidelines)
-   * - B: EDA_REPORT_SYSTEM_PROMPT (Data scientist persona, macro EDA to micro session grounding guidelines)
-   */
-  prompts: { A: string; B: string };
+export interface WeeklyAiReportResult {
+  status: WeeklyAiReportStatus;
+  markdown: string;
+  modelName: string | null;
+  errorMessage: string | null;
+}
 
-  /**
-   * Raw HTTP call history and token consumption receipts with the Gemini API
-   *
-   * [Item Structure]
-   * - stage: Generation phase ('analysis', 'synthesis', etc.)
-   * - prompt: Assembled prompt string sent to the model
-   * - response: Raw response text returned from the model
-   * - usage: Token consumption accounting
-   *   - inputTokens: Prompt tokens sent
-   *   - outputTokens: Completion tokens generated
-   *   - totalTokens: Total tokens consumed (billing basis)
-   */
-  calls: { A: unknown[]; B: unknown[] };
+export interface WeeklyReportCacheMetadata {
+  hit: boolean;
+  saved: boolean;
+  cachedAt: string | null;
+  promptVersion: string;
+}
+
+export interface WeeklyReportResponse {
+  payload: WeeklyReportPayload;
+  report: WeeklyAiReportResult;
+  cache: WeeklyReportCacheMetadata;
+}
+
+export interface WeeklyReportSnapshotLookupResponse {
+  snapshot: WeeklyReportResponse | null;
+}
+
+export interface FetchWeeklyAiReportSnapshotParams {
+  startDate: string;
+  endDate: string;
+  signal?: AbortSignal;
+}
+
+export interface FetchWeeklyAiReportParams {
+  startDate: string;
+  endDate: string;
+  refresh?: boolean;
+  signal?: AbortSignal;
 }
 
 /**
@@ -191,56 +236,44 @@ export interface WeeklyExperiment {
  */
 
 /**
- * [Execute & Generate New Experiment Run]
- * Dispatched when the user selects a date range and clicks "Run Comparison".
- *
- * [Backend Lifecycle]
- * 1. Fetches raw session data for the specified 7-day range plus 4 prior baseline weeks.
- * 2. Assembles Variant A and Variant B datasets.
- * 3. Invokes the Gemini API concurrently for both variants at temperature 0.4.
- * 4. Persists the complete `WeeklyExperiment` into `weekly_report_snapshots` under `weekStart = 'ab:<id>'`.
- * 5. Returns the experiment bundle to render side-by-side in the UI.
- *
- * @param startDate Week start date (YYYY-MM-DD, e.g. '2026-10-26')
- * @param endDate Week end date inclusive (YYYY-MM-DD, e.g. '2026-11-01')
- * @param signal Optional AbortSignal for request cancellation
- * @returns The newly executed and persisted experiment bundle
+ * 주간 AI 리포트 스냅샷 단건 조회 (`GET /ai-report/weekly/snapshot`)
+ * - LLM을 호출하지 않고 DB에 저장된 완료 주차 스냅샷만 가볍게 조회한다.
+ * - 저장된 스냅샷이 없으면 `{ snapshot: null }`을 반환한다.
  */
-export async function createWeeklyExperiment(
-  startDate: string,
-  endDate: string,
-  signal?: AbortSignal,
-): Promise<WeeklyExperiment> {
-  return (
-    await axiosInstance.post<WeeklyExperiment>(
-      `${RESOURCE.AI_REPORT}/weekly/experiments`,
-      { startDate, endDate },
-      { signal },
-    )
-  ).data;
+export async function fetchWeeklyAiReportSnapshot({
+  startDate,
+  endDate,
+  signal,
+}: FetchWeeklyAiReportSnapshotParams): Promise<WeeklyReportSnapshotLookupResponse> {
+  const response = await axiosInstance.get<WeeklyReportSnapshotLookupResponse>(
+    `${RESOURCE.AI_REPORT}${SUB_SET.WEEKLY}/snapshot`,
+    { params: { startDate, endDate }, signal },
+  );
+  return response.data;
 }
 
 /**
- * [Load Cached Experiment Snapshot]
- * Dispatched on deep-link navigation (`?experiment=<id>`) or when selecting a previous run from the dropdown.
- *
- * [Difference from createWeeklyExperiment]
- * - `createWeeklyExperiment`: Calls the Gemini API, generates new text, and saves a new record (incurs LLM cost).
- * - `loadWeeklyExperiment`: Never calls the LLM! Instantly retrieves the existing experiment snapshot from
- *   `weekly_report_snapshots` (`weekStart = 'ab:<id>'`) in PostgreSQL (zero LLM cost, instant response).
- *
- * @param id Unique experiment identifier (UUID v4)
- * @param signal Optional AbortSignal for request cancellation
- * @returns The pre-existing experiment bundle retrieved from the database
+ * 주간 AI 리포트 조회/생성 (`GET /ai-report/weekly`)
+ * - 3단계 정량 페이로드(`payload`), 4단계 최종 AI 마크다운 리포트(`report`), 캐시 메타(`cache`)를 함께 반환한다.
+ * - `refresh: true` 전달 시 기존 스냅샷을 무시하고 새로 생성해 정상 완료 결과를 DB에 덮어쓴다.
  */
-export async function loadWeeklyExperiment(
-  id: string,
-  signal?: AbortSignal,
-): Promise<WeeklyExperiment> {
-  return (
-    await axiosInstance.get<WeeklyExperiment>(
-      `${RESOURCE.AI_REPORT}/weekly/experiments/${encodeURIComponent(id)}`,
-      { signal },
-    )
-  ).data;
+export async function fetchWeeklyAiReport({
+  startDate,
+  endDate,
+  refresh = false,
+  signal,
+}: FetchWeeklyAiReportParams): Promise<WeeklyReportResponse> {
+  const params: { startDate: string; endDate: string; refresh?: string } = {
+    startDate,
+    endDate,
+  };
+  if (refresh) {
+    params.refresh = 'true';
+  }
+
+  const response = await axiosInstance.get<WeeklyReportResponse>(
+    `${RESOURCE.AI_REPORT}${SUB_SET.WEEKLY}`,
+    { params, signal },
+  );
+  return response.data;
 }

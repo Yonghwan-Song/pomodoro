@@ -22,7 +22,7 @@
 
 ## 2. 개발자가 통제하는 4대 독립변수 레버 총정리
 
-결과물($Y$)을 변화시키기 위해 개발자가 조작하는 4대 레버는 다음과 같습니다:
+**결과물($Y$)을 변화시키기 위해 개발자가 조작하는 4대 레버는 다음과 같습니다:**
 
 ```
 [개발자가 조작하는 4대 독립변수 레버 ($X$)]
@@ -89,7 +89,7 @@ LLM의 **"사고방식, 어휘, 가드레일, 실행"**을 통제하는 중앙 �
     - `EDA_PROMPT_FORMATTING` & `CAVEATS` ($X_4$): LaTeX 수식 문법 금지(유니코드 `→` 사용 강제), 환각 방지.
 - **`#region [Dependent Variable Schema] 2. Experiment Record & Verification (Zod)`**:
   - `ExperimentRecordSchema`: 모델이 생성한 리포트 본문, 토큰 소모량, 실패 여부 등 종속변수($Y$)의 무결성을 검증.
-- **`#region [Independent Variable 1] 3. Data Storyline Formatter`**:
+- **`#region [Independent Variable] 3. Data Storyline Formatter`**:
   - `formatReportLlmPayload()`: 원시 JSON을 LLM이 읽기 쉬운 세션 라이프사이클 및 EDA 요약 스토리라인으로 변환.
 - **`#region [Execution & Sampling] 4. LLM Experiment Runner`**:
   - `writeExperimentReport()`: `temperature: 0.4` 하에서 Gemini API를 호출하고 종속변수 로그 수집.

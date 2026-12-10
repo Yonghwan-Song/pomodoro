@@ -1,27 +1,35 @@
-import { useState } from 'react';
+import { type JSX, useState } from 'react';
 import { getISOWeek, getISOWeekYear, subWeeks } from 'date-fns';
 import { BoxShadowWrapper } from '../../../ReusableComponents/Wrapper';
-import { ExperimentComparison } from './ExperimentComparison';
-import { calculateWeekInfo, WeekSelector } from './WeekSelector';
+import {
+  calculateWeekInfo,
+  type SelectedWeekInfo,
+  WeekSelector,
+} from './WeekSelector';
+import { WeeklyAiReportViewer } from './WeeklyAiReportViewer';
 import styles from './AiReport.module.css';
 
-export function AiReport() {
+export function AiReport(): JSX.Element {
   const now = new Date();
-  const previousWeek = (offset: number) => {
+  const previousWeek = (offset: number): SelectedWeekInfo => {
     const date = subWeeks(now, offset);
     return calculateWeekInfo(getISOWeekYear(date), getISOWeek(date));
   };
-  const [selectedWeek, setSelectedWeek] = useState(() => previousWeek(1));
+  // 진행 중인 이번 주는 주간 리포트 분석 대상에서 제외하고, 가장 최근 완료된 주차(지난주)까지만 선택 가능하게 제한한다.
+  const latestCompletedWeek: SelectedWeekInfo = previousWeek(1);
+  const [selectedWeek, setSelectedWeek] = useState<SelectedWeekInfo>(
+    (): SelectedWeekInfo => latestCompletedWeek,
+  );
 
   return (
     <BoxShadowWrapper padding="1.2em">
       <div className={styles.container}>
         <header className={styles.header}>
           <div>
-            <h3 className={styles.title}>과정 기반 리포트 A/B 비교</h3>
+            <h3 className={styles.title}>주간 AI 집중 리포트</h3>
             <p className={styles.subtitle}>
-              동일한 세션 기록으로 만든 두 과정 기반 리포트를 비교합니다. 한쪽은
-              현재 방식, 다른 쪽은 EDA 통계와 개선 프롬프트를 사용합니다.
+              선택한 주차의 뽀모도로 기록을 정량 분석(집중 효율·방해 요인·무중단
+              집중 구간 분포·추천 집중시간)하고 AI 코칭 브리핑을 제공합니다.
             </p>
           </div>
         </header>
@@ -31,14 +39,14 @@ export function AiReport() {
             <button
               type="button"
               className={styles.quickButton}
-              onClick={() => setSelectedWeek(previousWeek(1))}
+              onClick={(): void => setSelectedWeek(previousWeek(1))}
             >
               지난주
             </button>
             <button
               type="button"
               className={styles.quickButton}
-              onClick={() => setSelectedWeek(previousWeek(2))}
+              onClick={(): void => setSelectedWeek(previousWeek(2))}
             >
               지지난주
             </button>
@@ -46,8 +54,8 @@ export function AiReport() {
           <WeekSelector
             selectedWeek={selectedWeek}
             onChangeWeek={setSelectedWeek}
-            currentYear={getISOWeekYear(now)}
-            currentWeekNumber={getISOWeek(now)}
+            currentYear={latestCompletedWeek.year}
+            currentWeekNumber={latestCompletedWeek.weekNumber}
           />
         </div>
         <div className={styles.periodNotice}>
@@ -56,7 +64,8 @@ export function AiReport() {
             {selectedWeek.startDate} ~ {selectedWeek.endDate}
           </strong>
         </div>
-        <ExperimentComparison
+        <WeeklyAiReportViewer
+          key={`${selectedWeek.startDate}_${selectedWeek.endDate}`}
           startDate={selectedWeek.startDate}
           endDate={selectedWeek.endDate}
         />

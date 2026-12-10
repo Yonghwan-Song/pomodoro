@@ -1,376 +1,589 @@
-jest.mock('ai', () => ({
-  generateText: jest.fn(),
-  Output: { object: (x: unknown) => x },
-}));
-jest.mock('@ai-sdk/google', () => ({
-  createGoogleGenerativeAI: () => () => 'model',
-}));
-import { generateText } from 'ai';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
+import type { DrizzleDb } from 'src/postgresql/pg-provider';
 import { AiReportService } from '../ai-report.service';
-const generate = generateText as jest.Mock;
-const text = '## 작업 흐름\n\n기록된 작업 시간을 분석한 본문입니다.';
-function setup() {
-  const start = Date.parse('2026-10-26T09:00:00+09:00');
-  const onConflictDoNothing = jest.fn().mockResolvedValue(undefined);
-  const values = jest.fn().mockReturnValue({ onConflictDoNothing });
-  const db = {
-    query: {
-      users: { findFirst: jest.fn().mockResolvedValue({ id: 'u1' }) },
-      weeklyReportSnapshots: {
-        findFirst: jest.fn().mockResolvedValue(undefined),
-      },
-      timerSessions: {
-        findMany: jest.fn().mockResolvedValue([
-          {
-            id: 's1',
-            kind: 'pomo',
-            startTime: start,
-            endTime: start + 60000,
-            timeCountedDown: 60000,
-            totalPauseLength: 0,
-            plannedDuration: 60000,
-            editedDuration: 0,
-            isEarlyEnded: false,
-            earlyEndReason: null,
-            segments: [
-              {
-                startTime: start,
-                duration: 60000,
-                sequenceOrder: 0,
-                type: 'focus',
-                categoryName: '개발',
-                taskId: 't1',
-                taskContent: '로그인',
-                reason: null,
-              },
-            ],
-          },
-        ]),
-      },
-      pomodoros: { findMany: jest.fn().mockResolvedValue([]) },
-    },
-    insert: jest.fn().mockReturnValue({ values }),
-  };
+import {
+  buildWeeklyReportPayload,
+  type FormattedCompletionMetrics,
+  type FormattedFocusEfficiency,
+  type FormattedFocusRunMetrics,
+  type FormattedPauseMetrics,
+  type WeeklyReportPayload,
+} from '../report-formatting';
+import {
+  generateWeeklyReport,
+  type WeeklyAiReportResult,
+} from '../report-generation';
+import { WEEKLY_REPORT_PROMPT_VERSION } from '../report-snapshot';
+import type { DayOfWeekKst, TimePeriodBucket } from '../session-analysis';
+
+jest.mock(
+  '@ai-sdk/google',
+  (): { createGoogle: jest.Mock } => ({
+    createGoogle: jest.fn(
+      (): jest.Mock =>
+        jest.fn((modelName: string): { modelId: string } => ({
+          modelId: modelName,
+        })),
+    ),
+  }),
+);
+
+jest.mock(
+  'ai',
+  (): {
+    defaultSettingsMiddleware: jest.Mock;
+    wrapLanguageModel: jest.Mock;
+  } => ({
+    defaultSettingsMiddleware: jest.fn(
+      (options: unknown): unknown => options,
+    ),
+    wrapLanguageModel: jest.fn(
+      ({ model }: { model: unknown }): unknown => model,
+    ),
+  }),
+);
+
+jest.mock(
+  '../reason-categorization',
+  (): { createGeminiReasonClassifier: jest.Mock } => ({
+    createGeminiReasonClassifier: jest.fn((): jest.Mock => jest.fn()),
+  }),
+);
+
+jest.mock(
+  '../report-formatting',
+  (): { buildWeeklyReportPayload: jest.Mock } => ({
+    buildWeeklyReportPayload: jest.fn(),
+  }),
+);
+
+jest.mock('../report-generation', (): { generateWeeklyReport: jest.Mock } => ({
+  generateWeeklyReport: jest.fn(),
+}));
+
+const mockedBuildWeeklyReportPayload =
+  buildWeeklyReportPayload as jest.MockedFunction<
+    typeof buildWeeklyReportPayload
+  >;
+const mockedGenerateWeeklyReport = generateWeeklyReport as jest.MockedFunction<
+  typeof generateWeeklyReport
+>;
+
+interface MockDbHarness {
+  db: DrizzleDb;
+  usersFindFirst: jest.Mock;
+  snapshotsFindFirst: jest.Mock;
+  timerSessionsFindMany: jest.Mock;
+  insert: jest.Mock;
+  values: jest.Mock;
+  onConflictDoUpdate: jest.Mock;
+}
+
+function createTimePeriodRecord<T>(
+  factory: () => T,
+): Record<TimePeriodBucket, T> {
   return {
-    service: new AiReportService(db as never, { get: jest.fn() } as never),
-    db,
-    values,
+    morning: factory(),
+    afternoon: factory(),
+    evening: factory(),
   };
 }
-beforeEach(() => {
-  generate.mockReset();
-  generate.mockResolvedValue({ text });
-});
-it('passes the full dataset to a free Markdown writer and preserves its headings and body', async () => {
-  const { service, values, db } = setup();
-  const response = await service.getWeeklyReport(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  const payload = JSON.parse(generate.mock.calls[0][0].prompt.trim());
-  expect(payload.current.sessions[0].timeline).toHaveLength(1);
-  expect(payload.history.weeks).toHaveLength(4);
-  expect(db.query.timerSessions.findMany).toHaveBeenCalledTimes(1);
-  expect(payload.calculationVersion).toBe('1.0.0');
-  expect(payload.sourceSnapshot.hash).toBe(
-    response.dataset.sourceSnapshot.hash,
-  );
-  expect(payload.current.overview.startedSessionWork).toMatchObject({
-    sessionCount: 1,
-    totalFocusSeconds: 60,
-    meanFocusSeconds: 60,
-  });
-  expect(payload.history.weeks[0].period).toMatchObject({
-    startDateKst: '2026-10-19',
-    endDateInclusiveKst: '2026-10-25',
-  });
-  expect(
-    payload.current.timeSlots.find((s) => s.slot === 'morning'),
-  ).toMatchObject({
-    localTimeRange: '09:00–12:00',
-    timezone: 'Asia/Seoul',
-  });
-  expect(response.dataset.current.overview.recordedFocusSeconds).toBe(60);
-  expect(response.report).toBe(text);
-  expect(generate.mock.calls[0][0].output).toBeUndefined();
-  expect(generate.mock.calls[0][0].system).toContain('UUID');
-  expect(values).toHaveBeenCalledTimes(1);
-});
-it('rejects invalid dates, incomplete ranges and reversed ranges before fetching session data', async () => {
-  const { service, db } = setup();
-  for (const range of [
-    ['2026-02-30', '2026-03-01'],
-    ['2026-10-26', undefined],
-    ['2026-11-01', '2026-10-26'],
-  ]) {
-    await expect(service.getWeeklyReport('u', ...range)).rejects.toThrow();
-  }
-  expect(db.query.timerSessions.findMany).not.toHaveBeenCalled();
-});
-it('does not persist empty reports, allowing retry', async () => {
-  const { service, values } = setup();
-  generate.mockResolvedValueOnce({ text: '   ' });
-  const logger = jest.spyOn(console, 'error').mockImplementation(() => {});
-  const response = await service.getWeeklyReport(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(response.generationStatus.process).toBe(false);
-  expect(values).not.toHaveBeenCalled();
-  await service.getWeeklyReport('u', '2026-10-26', '2026-11-01');
-  expect(values).toHaveBeenCalledTimes(1);
-  logger.mockRestore();
-});
-it('uses different cache keys for different end dates and changed source data', async () => {
-  const { service, values, db } = setup();
-  await service.getWeeklyReport('u', '2026-10-26', '2026-11-01');
-  await service.getWeeklyReport('u', '2026-10-26', '2026-10-31');
-  db.query.timerSessions.findMany.mockResolvedValueOnce([]);
-  await service.getWeeklyReport('u', '2026-10-26', '2026-11-01');
-  expect(
-    new Set(values.mock.calls.map(([value]) => value.weekStart)).size,
-  ).toBe(3);
-});
-it('serves an exact-input cached analysis without calling the model', async () => {
-  const { service, values, db } = setup();
-  await service.getWeeklyReport('u', '2026-10-26', '2026-11-01');
-  db.query.weeklyReportSnapshots.findFirst.mockResolvedValueOnce({
-    report: values.mock.calls[0][0].report,
-  });
-  generate.mockClear();
-  const response = await service.getWeeklyReport(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(generate).not.toHaveBeenCalled();
-  expect(response.report).toBe(text);
-});
 
-it('prepares B EDA data with one source query and no model call or snapshot write', async () => {
-  const { service, db, values } = setup();
-  const start = Date.parse('2026-10-26T00:00:00+09:00');
-  const b = await service.calculateEdaReportInput(
-    'u1',
-    start,
-    start + 7 * 86400000,
-  );
-  expect(db.query.timerSessions.findMany).toHaveBeenCalledTimes(1);
-  expect(b.eda.sourceSnapshotHash).toBe(b.sourceSnapshot.hash);
-  expect(b.eda.current.distributions.startedSessionWork.meanSeconds).toBe(60);
-  expect(b.eda.history).toHaveLength(4);
-  expect(generate).not.toHaveBeenCalled();
-  expect(values).not.toHaveBeenCalled();
-});
+function createDayOfWeekRecord<T>(factory: () => T): Record<DayOfWeekKst, T> {
+  return {
+    mon: factory(),
+    tue: factory(),
+    wed: factory(),
+    thu: factory(),
+    fri: factory(),
+    sat: factory(),
+    sun: factory(),
+  };
+}
 
-it('runs A/B on one source query with identical model settings and EDA only in B', async () => {
-  const { service, db, values } = setup();
-  const record = await service.createWeeklyExperiment(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(db.query.timerSessions.findMany).toHaveBeenCalledTimes(1);
-  expect(db.query.pomodoros.findMany).not.toHaveBeenCalled();
-  expect(generate.mock.calls).toHaveLength(2);
-  const a = generate.mock.calls.find(
-    ([args]) => args.system === record.prompts.A,
-  )![0];
-  const b = generate.mock.calls.find(
-    ([args]) => args.system === record.prompts.B,
-  )![0];
-  expect(a.model).toBe(b.model);
-  expect(a.temperature).toBe(b.temperature);
-  expect(a.system).toBe(record.prompts.A);
-  expect(b.system).toBe(record.prompts.B);
-  const aInput = record.inputs.A as ReturnType<
-    typeof import('../report-dataset').buildReportInput
-  >;
-  const bInput = record.inputs.B as ReturnType<
-    typeof import('../report-dataset').buildEdaReportInput
-  >;
-  expect(aInput).not.toHaveProperty('eda');
-  expect(bInput.eda).toBeDefined();
-  expect(aInput.current).toEqual(bInput.current);
-  expect(aInput.history).toEqual(bInput.history);
-  expect(aInput.sourceSnapshot.hash).toBe(bInput.sourceSnapshot.hash);
-  expect(JSON.parse(a.prompt)).toEqual(record.inputs.A);
-  expect(JSON.parse(b.prompt)).toEqual(record.inputs.B);
-  expect(record.result.variants.A.status).toBe('success');
-  expect(record.result.variants.B.status).toBe('success');
-  expect(record.result.saved).toBe(true);
-  expect(values.mock.calls[0][0].weekStart).toBe(`ab:${record.result.id}`);
-  expect(values.mock.calls[0][0].report).toEqual(record);
-  expect(record.calls.A).toHaveLength(1);
-  expect(record.calls.B).toHaveLength(1);
-  expect(record.calls.A[0].stage).toBe('analysis');
-  expect(record.calls.B[0].stage).toBe('analysis');
-  expect(record.calls.A.some((c) => c.stage === 'synthesis')).toBe(false);
-  expect(record.calls.B.some((c) => c.stage === 'synthesis')).toBe(false);
-  expect(record.calls.A[0].prompt).toBe(a.prompt);
-  expect(record.calls.B[0].prompt).toBe(b.prompt);
-  expect(record.calls.A[0].response).toBe(text);
-  expect(record.calls.B[0].response).toBe(text);
-});
+function createSamplePayload(
+  overrides: Partial<WeeklyReportPayload> = {},
+): WeeklyReportPayload {
+  const efficiency = (): FormattedFocusEfficiency => ({
+    sessionCount: 4,
+    totalSessionMinutes: 120,
+    totalFocusMinutes: 110,
+    totalPauseMinutes: 10,
+    focusRatePercent: 91.7,
+    pauseRatePercent: 8.3,
+  });
+  const pause = (): FormattedPauseMetrics => ({
+    pauseCount: 2,
+    totalPauseMinutes: 10,
+    avgPauseMinutes: 5,
+    medianPauseMinutes: 5,
+    maxPauseMinutes: 6,
+  });
+  const completion = (): FormattedCompletionMetrics => ({
+    totalPomoSessionCount: 4,
+    plannedSessionCount: 4,
+    completedOrExceededCount: 3,
+    shortenedAndCompletedCount: 0,
+    genuineEarlyEndedCount: 1,
+    unknownPlanCount: 0,
+    allEarlyEndedCount: 1,
+    plannedCompletionRatePercent: 75,
+    shortenedCompletionRatePercent: 0,
+    genuineEarlyEndRatePercent: 25,
+    planMissRatePercent: 25,
+    medianFocusMinutes: 27.5,
+  });
+  const focusRun = (): FormattedFocusRunMetrics => ({
+    validRunCount: 4,
+    excludedShortRunCount: 0,
+    minFocusRunMinutes: 15,
+    q1FocusRunMinutes: 20,
+    medianFocusRunMinutes: 27.5,
+    meanFocusRunMinutes: 27.5,
+    q3FocusRunMinutes: 35,
+    maxFocusRunMinutes: 40,
+    iqrFocusRunMinutes: 15,
+    recommendations: {
+      conservativeMinutes: 25,
+      recommendedMinutes: 30,
+      challengeMinutes: 35,
+    },
+  });
 
-it('does not split or synthesize even when input exceeds 48,000 characters and makes exactly 2 calls', async () => {
-  const { service, db } = setup();
-  const start = Date.parse('2026-10-26T09:00:00+09:00');
-  const largeSessions = Array.from({ length: 60 }, (_, i) => ({
-    id: `s_${i}`,
-    kind: 'pomo',
-    startTime: start + i * 3600000,
-    endTime: start + i * 3600000 + 1800000,
-    timeCountedDown: 1800000,
-    totalPauseLength: 0,
-    plannedDuration: 1800000,
-    editedDuration: 0,
-    isEarlyEnded: false,
-    earlyEndReason: null,
-    segments: [
-      {
-        startTime: start + i * 3600000,
-        duration: 1800000,
-        sequenceOrder: 0,
-        type: 'focus',
-        categoryName: `카테고리_${i}`,
-        taskId: `t_${i}`,
-        taskContent: '매우 상세한 작업 내용 설명입니다. '.repeat(30),
-        reason: null,
+  return {
+    period: {
+      startDate: '2026-11-23',
+      endDate: '2026-11-29',
+      timezone: 'Asia/Seoul',
+    },
+    hasData: true,
+    hasAnyReasonFallback: false,
+    focusEfficiency: {
+      total: efficiency(),
+      byTimePeriod: createTimePeriodRecord(efficiency),
+      byDayOfWeek: createDayOfWeekRecord(efficiency),
+    },
+    pause: {
+      total: pause(),
+      byTimePeriod: createTimePeriodRecord(pause),
+      byDayOfWeek: createDayOfWeekRecord(pause),
+      reasons: {
+        status: 'categorized',
+        isFallback: false,
+        errorMessage: null,
+        categories: [],
+        rawStats: [],
       },
-    ],
-  }));
-  db.query.timerSessions.findMany.mockResolvedValueOnce(largeSessions);
-  const record = await service.createWeeklyExperiment(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(JSON.stringify(record.inputs.B).length).toBeGreaterThan(48000);
-  expect(generate.mock.calls).toHaveLength(2);
-  expect(record.calls.A).toHaveLength(1);
-  expect(record.calls.B).toHaveLength(1);
-  expect(record.calls.A[0].stage).toBe('analysis');
-  expect(record.calls.B[0].stage).toBe('analysis');
-  expect(record.calls.A.some((c) => c.stage === 'synthesis')).toBe(false);
-  expect(record.calls.B.some((c) => c.stage === 'synthesis')).toBe(false);
-  expect(JSON.parse(record.calls.A[0].prompt)).toEqual(record.inputs.A);
-  expect(JSON.parse(record.calls.B[0].prompt)).toEqual(record.inputs.B);
-  expect(record.result.variants.A.status).toBe('success');
-  expect(record.result.variants.B.status).toBe('success');
-});
+    },
+    completion: {
+      total: completion(),
+      byTimePeriod: createTimePeriodRecord(completion),
+      byDayOfWeek: createDayOfWeekRecord(completion),
+      earlyEndReasons: {
+        status: 'skipped_empty',
+        isFallback: false,
+        errorMessage: null,
+        categories: [],
+        rawStats: [],
+      },
+    },
+    focusRun: {
+      total: focusRun(),
+      byTimePeriod: createTimePeriodRecord(focusRun),
+      byDayOfWeek: createDayOfWeekRecord(focusRun),
+      distributionBins: [],
+      sortedRunMinutes: [15, 20, 35, 40],
+    },
+    workBreakdown: {
+      categories: [],
+      tasks: [],
+      totalTaskCount: 0,
+    },
+    ...overrides,
+  };
+}
 
-it('handles empty response in one variant as failure while preserving the other', async () => {
-  const { service } = setup();
-  const { EXPERIMENT_PROMPTS } = require('../report-experiment');
-  generate.mockImplementation(async ({ system }: { system: string }) => {
-    if (system === EXPERIMENT_PROMPTS.A) {
-      return { text: '   ' };
-    }
-    return { text: 'B 유효 결과' };
+function createSampleReport(
+  overrides: Partial<WeeklyAiReportResult> = {},
+): WeeklyAiReportResult {
+  return {
+    status: 'generated',
+    markdown: '# [주간 브리핑] 2026-11-23 ~ 2026-11-29 뽀모도로 리포트',
+    modelName: 'gemini-3.5-flash-lite',
+    errorMessage: null,
+    ...overrides,
+  };
+}
+
+function createMockDbHarness(): MockDbHarness {
+  const usersFindFirst = jest.fn().mockResolvedValue({ id: 'user-uuid-1' });
+  const snapshotsFindFirst = jest.fn().mockResolvedValue(null);
+  const timerSessionsFindMany = jest.fn().mockResolvedValue([]);
+  const onConflictDoUpdate = jest.fn().mockResolvedValue(undefined);
+  const values = jest.fn().mockReturnValue({ onConflictDoUpdate });
+  const insert = jest.fn().mockReturnValue({ values });
+
+  const db = {
+    query: {
+      users: { findFirst: usersFindFirst },
+      weeklyReportSnapshots: { findFirst: snapshotsFindFirst },
+      timerSessions: { findMany: timerSessionsFindMany },
+    },
+    insert,
+  } as unknown as DrizzleDb;
+
+  return {
+    db,
+    usersFindFirst,
+    snapshotsFindFirst,
+    timerSessionsFindMany,
+    insert,
+    values,
+    onConflictDoUpdate,
+  };
+}
+
+function createMockConfigService(): ConfigService {
+  const values: Record<string, string> = {
+    GOOGLE_GENERATIVE_AI_API_KEY: 'test-api-key',
+    GEMINI_MODEL: 'gemini-3.5-flash-lite',
+    GEMINI_FALLBACK_MODEL: 'gemini-3.1-flash-lite',
+  };
+
+  return {
+    get: jest.fn((key: string): string | undefined => values[key]),
+  } as unknown as ConfigService;
+}
+
+describe('AiReportService (Phase 2 DB snapshot caching)', (): void => {
+  beforeEach((): void => {
+    jest.clearAllMocks();
   });
-  const logger = jest.spyOn(console, 'error').mockImplementation(() => {});
-  const record = await service.createWeeklyExperiment(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(record.result.variants.A.status).toBe('failed');
-  expect(record.result.variants.A.error).toBe(
-    '리포트 생성에 실패했습니다. 새 비교를 실행할 수 있습니다.',
-  );
-  expect(record.result.variants.B.status).toBe('success');
-  expect(record.result.variants.B.report).toBe('B 유효 결과');
-  expect(record.calls.A[0].response).toBe('   ');
-  expect(record.calls.B[0].response).toBe('B 유효 결과');
-  logger.mockRestore();
-});
-it('creates fresh experiment runs and preserves partial failure without losing the other report', async () => {
-  const { service, values } = setup();
-  generate.mockRejectedValueOnce(new Error('provider failure'));
-  const logger = jest.spyOn(console, 'error').mockImplementation(() => {});
-  const one = await service.createWeeklyExperiment(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(one.result.variants.A.status).toBe('failed');
-  expect(one.result.variants.B.status).toBe('success');
-  expect(one.result.saved).toBe(true);
-  expect(one.calls.A[0].response).toBeNull();
-  const two = await service.createWeeklyExperiment(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(two.result.id).not.toBe(one.result.id);
-  expect(values).toHaveBeenCalledTimes(2);
-  logger.mockRestore();
-});
-it('returns downloadable results even if experiment persistence fails', async () => {
-  const { service, db } = setup();
-  db.insert.mockImplementation(() => {
-    throw new Error('db unavailable');
+
+  describe('getWeeklyReportSnapshot (cache-only lookup)', (): void => {
+    it('returns stored snapshot on cache hit without querying timerSessions or invoking LLM', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      const storedCreatedAt = new Date('2026-12-01T05:00:00.000Z');
+      harness.snapshotsFindFirst.mockResolvedValueOnce({
+        metrics: createSamplePayload(),
+        report: createSampleReport(),
+        promptVersion: WEEKLY_REPORT_PROMPT_VERSION,
+        model: 'gemini-3.5-flash-lite',
+        createdAt: storedCreatedAt,
+      });
+
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const lookup = await service.getWeeklyReportSnapshot({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+      });
+
+      expect(lookup.snapshot).not.toBeNull();
+      expect(lookup.snapshot?.cache).toEqual({
+        hit: true,
+        saved: true,
+        cachedAt: storedCreatedAt.toISOString(),
+        promptVersion: WEEKLY_REPORT_PROMPT_VERSION,
+      });
+      expect(harness.timerSessionsFindMany).not.toHaveBeenCalled();
+      expect(mockedBuildWeeklyReportPayload).not.toHaveBeenCalled();
+      expect(mockedGenerateWeeklyReport).not.toHaveBeenCalled();
+      expect(harness.insert).not.toHaveBeenCalled();
+    });
+
+    it('returns { snapshot: null } on cache miss with zero LLM calls', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const lookup = await service.getWeeklyReportSnapshot({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+      });
+
+      expect(lookup).toEqual({ snapshot: null });
+      expect(harness.timerSessionsFindMany).not.toHaveBeenCalled();
+      expect(mockedGenerateWeeklyReport).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when user does not exist', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      harness.usersFindFirst.mockResolvedValueOnce(undefined);
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      await expect(
+        service.getWeeklyReportSnapshot({
+          userEmail: 'missing@example.com',
+          startDate: '2026-11-23',
+          endDate: '2026-11-29',
+        }),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws BadRequestException for an in-progress or future week', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      await expect(
+        service.getWeeklyReportSnapshot({
+          userEmail: 'tester@example.com',
+          startDate: '2099-01-05',
+          endDate: '2099-01-11',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
-  const logger = jest.spyOn(console, 'error').mockImplementation(() => {});
-  const run = await service.createWeeklyExperiment(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(run.result.saved).toBe(false);
-  expect(run.result.variants.A.report).toBe(text);
-  expect(run.inputs.B).toHaveProperty('eda');
-  logger.mockRestore();
-});
-it('reloads stored input/prompts/results without querying source rows or regenerating', async () => {
-  const { service, db } = setup();
-  const record = await service.createWeeklyExperiment(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  db.query.weeklyReportSnapshots.findFirst.mockResolvedValueOnce({
-    report: record,
+
+  describe('getWeeklyReport (cache hit / miss / refresh / 3-way guard)', (): void => {
+    it('returns cached snapshot immediately on cache hit when refresh is false', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      const cachedAt = new Date('2026-12-02T01:00:00.000Z');
+      harness.snapshotsFindFirst.mockResolvedValueOnce({
+        metrics: createSamplePayload(),
+        report: createSampleReport(),
+        promptVersion: WEEKLY_REPORT_PROMPT_VERSION,
+        model: 'gemini-3.5-flash-lite',
+        createdAt: cachedAt,
+      });
+
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const response = await service.getWeeklyReport({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+      });
+
+      expect(response.cache).toEqual({
+        hit: true,
+        saved: true,
+        cachedAt: cachedAt.toISOString(),
+        promptVersion: WEEKLY_REPORT_PROMPT_VERSION,
+      });
+      expect(harness.timerSessionsFindMany).not.toHaveBeenCalled();
+      expect(mockedBuildWeeklyReportPayload).not.toHaveBeenCalled();
+      expect(mockedGenerateWeeklyReport).not.toHaveBeenCalled();
+      expect(harness.insert).not.toHaveBeenCalled();
+    });
+
+    it('runs the full pipeline and upserts snapshot on cache miss when 3-way guard passes', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      const payload: WeeklyReportPayload = createSamplePayload();
+      const report: WeeklyAiReportResult = createSampleReport();
+      mockedBuildWeeklyReportPayload.mockResolvedValueOnce(payload);
+      mockedGenerateWeeklyReport.mockResolvedValueOnce(report);
+
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const response = await service.getWeeklyReport({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+      });
+
+      expect(response.payload).toEqual(payload);
+      expect(response.report).toEqual(report);
+      expect(response.cache.hit).toBe(false);
+      expect(response.cache.saved).toBe(true);
+      expect(response.cache.cachedAt).not.toBeNull();
+      expect(response.cache.promptVersion).toBe(WEEKLY_REPORT_PROMPT_VERSION);
+
+      expect(harness.insert).toHaveBeenCalledTimes(1);
+      expect(harness.values).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 'user-uuid-1',
+          weekStart: `weekly:2026-11-23:2026-11-29:${WEEKLY_REPORT_PROMPT_VERSION}`,
+          promptVersion: WEEKLY_REPORT_PROMPT_VERSION,
+          model: 'gemini-3.5-flash-lite',
+          metrics: payload,
+          report,
+          signals: [],
+        }),
+      );
+      expect(harness.onConflictDoUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('bypasses cache read and overwrites snapshot via onConflictDoUpdate when refresh is true', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      const payload: WeeklyReportPayload = createSamplePayload();
+      const report: WeeklyAiReportResult = createSampleReport({
+        markdown: '# [주간 브리핑] 새로 생성된 리포트',
+      });
+      mockedBuildWeeklyReportPayload.mockResolvedValueOnce(payload);
+      mockedGenerateWeeklyReport.mockResolvedValueOnce(report);
+
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const response = await service.getWeeklyReport({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+        refresh: true,
+      });
+
+      expect(harness.snapshotsFindFirst).not.toHaveBeenCalled();
+      expect(harness.onConflictDoUpdate).toHaveBeenCalledTimes(1);
+      expect(response.cache.hit).toBe(false);
+      expect(response.cache.saved).toBe(true);
+    });
+
+    it('never persists skipped_no_data results to DB', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      mockedBuildWeeklyReportPayload.mockResolvedValueOnce(
+        createSamplePayload({ hasData: false }),
+      );
+      mockedGenerateWeeklyReport.mockResolvedValueOnce(
+        createSampleReport({
+          status: 'skipped_no_data',
+          modelName: null,
+        }),
+      );
+
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const response = await service.getWeeklyReport({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+      });
+
+      expect(harness.insert).not.toHaveBeenCalled();
+      expect(response.cache).toEqual({
+        hit: false,
+        saved: false,
+        cachedAt: null,
+        promptVersion: WEEKLY_REPORT_PROMPT_VERSION,
+      });
+    });
+
+    it('never persists Stage 2 fallback_raw results and preserves existing snapshot on refresh', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      mockedBuildWeeklyReportPayload.mockResolvedValueOnce(
+        createSamplePayload({ hasAnyReasonFallback: true }),
+      );
+      mockedGenerateWeeklyReport.mockResolvedValueOnce(createSampleReport());
+
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const response = await service.getWeeklyReport({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+        refresh: true,
+      });
+
+      expect(harness.insert).not.toHaveBeenCalled();
+      expect(response.cache.saved).toBe(false);
+      expect(response.cache.cachedAt).toBeNull();
+    });
+
+    it('never persists Stage 4 failed_llm results and preserves existing snapshot on refresh', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      mockedBuildWeeklyReportPayload.mockResolvedValueOnce(
+        createSamplePayload(),
+      );
+      mockedGenerateWeeklyReport.mockResolvedValueOnce(
+        createSampleReport({
+          status: 'failed_llm',
+          modelName: null,
+          errorMessage: '503 Service Unavailable',
+        }),
+      );
+
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const response = await service.getWeeklyReport({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+        refresh: true,
+      });
+
+      expect(harness.insert).not.toHaveBeenCalled();
+      expect(response.report.status).toBe('failed_llm');
+      expect(response.cache.saved).toBe(false);
+    });
+
+    it('still returns the generated report when DB snapshot upsert throws', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      harness.onConflictDoUpdate.mockRejectedValueOnce(
+        new Error('connection timeout'),
+      );
+      mockedBuildWeeklyReportPayload.mockResolvedValueOnce(
+        createSamplePayload(),
+      );
+      mockedGenerateWeeklyReport.mockResolvedValueOnce(createSampleReport());
+
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      const response = await service.getWeeklyReport({
+        userEmail: 'tester@example.com',
+        startDate: '2026-11-23',
+        endDate: '2026-11-29',
+      });
+
+      expect(response.report.status).toBe('generated');
+      expect(response.cache).toEqual({
+        hit: false,
+        saved: false,
+        cachedAt: null,
+        promptVersion: WEEKLY_REPORT_PROMPT_VERSION,
+      });
+    });
+
+    it('rejects in-progress or future weeks with BadRequestException', async (): Promise<void> => {
+      const harness: MockDbHarness = createMockDbHarness();
+      const service = new AiReportService(
+        harness.db,
+        createMockConfigService(),
+      );
+
+      await expect(
+        service.getWeeklyReport({
+          userEmail: 'tester@example.com',
+          startDate: '2099-01-05',
+          endDate: '2099-01-11',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(harness.snapshotsFindFirst).not.toHaveBeenCalled();
+      expect(harness.timerSessionsFindMany).not.toHaveBeenCalled();
+    });
   });
-  generate.mockClear();
-  db.query.timerSessions.findMany.mockClear();
-  const loaded = await service.getWeeklyExperiment('u', record.result.id);
-  expect(loaded).toEqual(record);
-  expect(generate).not.toHaveBeenCalled();
-  expect(db.query.timerSessions.findMany).not.toHaveBeenCalled();
-  const { PgDialect } = require('drizzle-orm/pg-core');
-  const where = db.query.weeklyReportSnapshots.findFirst.mock.calls[0][0].where;
-  const query = new PgDialect().sqlToQuery(where);
-  expect(query.params).toEqual(['u1', `ab:${record.result.id}`]);
-});
-it('rejects invalid ranges, invalid IDs and missing or malformed saved runs', async () => {
-  const { service, db } = setup();
-  await expect(
-    service.createWeeklyExperiment('u', '2026-10-26', '2026-10-27'),
-  ).rejects.toThrow();
-  await expect(service.getWeeklyExperiment('u', 'bad')).rejects.toThrow();
-  expect(db.query.timerSessions.findMany).not.toHaveBeenCalled();
-  await expect(
-    service.getWeeklyExperiment('u', '11111111-1111-4111-8111-111111111111'),
-  ).rejects.toThrow();
-  db.query.weeklyReportSnapshots.findFirst.mockResolvedValueOnce({
-    report: { processText: 'legacy' },
-  });
-  await expect(
-    service.getWeeklyExperiment('u', '11111111-1111-4111-8111-111111111111'),
-  ).rejects.toThrow();
-});
-it('does not spend model calls on an empty selected week', async () => {
-  const { service, db } = setup();
-  db.query.timerSessions.findMany.mockResolvedValueOnce([]);
-  const record = await service.createWeeklyExperiment(
-    'u',
-    '2026-10-26',
-    '2026-11-01',
-  );
-  expect(generate).not.toHaveBeenCalled();
-  expect(record.result.variants.A.report).toContain('작업 세션이 없어');
 });
