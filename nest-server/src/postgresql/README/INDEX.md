@@ -68,3 +68,9 @@
     - shadow 오류 억제 제거, HTTP 예외 구분, `.returning()` 검증 및 PG 결과 로깅 규칙
     - transaction, JSONB read-modify-write row lock, batch 원자성 판단 기준
     - `{ success: true }` controller 응답, E2E 검증 절차 및 새 채팅용 작업 지시 템플릿
+
+14. **[14. session_pauses 분리와 조기 종료의 위치](./14_session_pauses_and_early_end.md)**
+    - `session_pauses`는 닫힌 구간만 담는다. `timer_session_id`, `start_time`, `end_time`, 생성 컬럼 `duration`, 선택 `reason`. 진행 중인 pause는 `users.timersStates`에 있다
+    - `kind`, `user_id`, 목표 시간, 조기 종료는 세션에 둔다. pause에 복사하면 세션 값과 어긋날 수 있고, 집중 리포트는 `kind` 때문에 세션을 조인한다
+    - 조기 종료는 세션당 한 번이라 `is_early_ended`와 `early_end_reason` 컬럼이다. End를 누른 기록이며, 카운트다운과 목표 시간을 비교해서 만들지 않는다
+    - `total_pause_length = SUM(duration)`, pause가 세션 구간 안에 있음, 구간이 서로 겹치지 않음은 행 CHECK 밖이다. 저장 트랜잭션이 검사한다
