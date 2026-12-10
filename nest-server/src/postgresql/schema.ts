@@ -444,6 +444,32 @@ export const sessionSegments = pgTable(
   ],
 );
 
+/**
+ * Snapshot cache table for Weekly AI Reports.
+ * Persists computed statistical metrics (`WeeklyReportPayload`) and generated Markdown (`WeeklyAiReportResult`)
+ * per `(userId, weekStart)` to prevent repeated LLM calls for completed weeks.
+ */
+export const weeklyReportSnapshots = pgTable(
+  'weekly_report_snapshots',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    weekStart: text().notNull(),
+    timezone: text().default('Asia/Seoul').notNull(),
+    metrics: jsonb().notNull(),
+    signals: jsonb().notNull(),
+    report: jsonb().notNull(),
+    promptVersion: text().notNull(),
+    model: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    unique('weekly_report_user_week_unique').on(table.userId, table.weekStart),
+  ],
+);
+
 //#region Relations
 export const usersRelations = relations(users, ({ many }) => ({
   categories: many(categories),
@@ -452,6 +478,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   timerSessions: many(timerSessions),
   pomodoros: many(pomodoros),
   sessionSegments: many(sessionSegments),
+  weeklyReportSnapshots: many(weeklyReportSnapshots),
 }));
 
 export const categoriesRelations = relations(categories, ({ one, many }) => ({
@@ -558,6 +585,16 @@ export const sessionSegmentsRelations = relations(
     todoistTask: one(todoistTasks, {
       fields: [sessionSegments.todoistTaskId],
       references: [todoistTasks.id],
+    }),
+  }),
+);
+
+export const weeklyReportSnapshotsRelations = relations(
+  weeklyReportSnapshots,
+  ({ one }) => ({
+    user: one(users, {
+      fields: [weeklyReportSnapshots.userId],
+      references: [users.id],
     }),
   }),
 );

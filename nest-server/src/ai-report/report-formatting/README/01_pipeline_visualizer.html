@@ -1,0 +1,1376 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>주간 리포트 포매팅 파이프라인 시각화 — 네모 안의 네모 (report-formatting)</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      --bg-page-light: #f6f8fb;
+      --bg-page-dark: #0e1117;
+      --bg-surface-light: #ffffff;
+      --bg-surface-dark: #161b22;
+      --bg-subtle-light: #eef2f8;
+      --bg-subtle-dark: #1f2631;
+      --bg-code-light: #f1f4f9;
+      --bg-code-dark: #0b0e14;
+
+      --text-primary-light: #141923;
+      --text-primary-dark: #e6edf3;
+      --text-secondary-light: #4a5568;
+      --text-secondary-dark: #9aa7b8;
+      --text-muted-light: #64748b;
+      --text-muted-dark: #7d899a;
+
+      --border-default-light: #d0d7e2;
+      --border-default-dark: #303947;
+      --border-strong-light: #94a3b8;
+      --border-strong-dark: #4b5769;
+
+      /* Stage hues */
+      --stage3-bg-light: #f0f4ff;
+      --stage3-bg-dark: #131a29;
+      --stage3-border-light: #4f46e5;
+      --stage3-border-dark: #818cf8;
+
+      --stage1-bg-light: #f0f9ff;
+      --stage1-bg-dark: #10202e;
+      --stage1-border-light: #0284c7;
+      --stage1-border-dark: #38bdf8;
+
+      --stage2-bg-light: #f5f3ff;
+      --stage2-bg-dark: #1e1633;
+      --stage2-border-light: #7c3aed;
+      --stage2-border-dark: #a78bfa;
+
+      --fmt-bg-light: #ecfdf5;
+      --fmt-bg-dark: #10261e;
+      --fmt-border-light: #059669;
+      --fmt-border-dark: #34d399;
+
+      --reason-bg-light: #fff7ed;
+      --reason-bg-dark: #261a11;
+      --reason-border-light: #ea580c;
+      --reason-border-dark: #fb923c;
+
+      --warn-bg-light: #fef2f2;
+      --warn-bg-dark: #2e1518;
+      --warn-border-light: #dc2626;
+      --warn-border-dark: #f87171;
+
+      --accent-light: #4338ca;
+      --accent-dark: #818cf8;
+      --accent-text-light: #ffffff;
+      --accent-text-dark: #0e1117;
+      --focus-ring-light: #2563eb;
+      --focus-ring-dark: #60a5fa;
+
+      --bg-page: var(--bg-page-light);
+      --bg-surface: var(--bg-surface-light);
+      --bg-subtle: var(--bg-subtle-light);
+      --bg-code: var(--bg-code-light);
+      --text-primary: var(--text-primary-light);
+      --text-secondary: var(--text-secondary-light);
+      --text-muted: var(--text-muted-light);
+      --border-default: var(--border-default-light);
+      --border-strong: var(--border-strong-light);
+
+      --stage3-bg: var(--stage3-bg-light);
+      --stage3-border: var(--stage3-border-light);
+      --stage1-bg: var(--stage1-bg-light);
+      --stage1-border: var(--stage1-border-light);
+      --stage2-bg: var(--stage2-bg-light);
+      --stage2-border: var(--stage2-border-light);
+      --fmt-bg: var(--fmt-bg-light);
+      --fmt-border: var(--fmt-border-light);
+      --reason-bg: var(--reason-bg-light);
+      --reason-border: var(--reason-border-light);
+      --warn-bg: var(--warn-bg-light);
+      --warn-border: var(--warn-border-light);
+      --accent: var(--accent-light);
+      --accent-text: var(--accent-text-light);
+      --focus-ring: var(--focus-ring-light);
+
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      @media (prefers-color-scheme: dark) {
+        --bg-page: var(--bg-page-dark);
+        --bg-surface: var(--bg-surface-dark);
+        --bg-subtle: var(--bg-subtle-dark);
+        --bg-code: var(--bg-code-dark);
+        --text-primary: var(--text-primary-dark);
+        --text-secondary: var(--text-secondary-dark);
+        --text-muted: var(--text-muted-dark);
+        --border-default: var(--border-default-dark);
+        --border-strong: var(--border-strong-dark);
+        --stage3-bg: var(--stage3-bg-dark);
+        --stage3-border: var(--stage3-border-dark);
+        --stage1-bg: var(--stage1-bg-dark);
+        --stage1-border: var(--stage1-border-dark);
+        --stage2-bg: var(--stage2-bg-dark);
+        --stage2-border: var(--stage2-border-dark);
+        --fmt-bg: var(--fmt-bg-dark);
+        --fmt-border: var(--fmt-border-dark);
+        --reason-bg: var(--reason-bg-dark);
+        --reason-border: var(--reason-border-dark);
+        --warn-bg: var(--warn-bg-dark);
+        --warn-border: var(--warn-border-dark);
+        --accent: var(--accent-dark);
+        --accent-text: var(--accent-text-dark);
+        --focus-ring: var(--focus-ring-dark);
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --bg-page: light-dark(var(--bg-page-light), var(--bg-page-dark));
+        --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+        --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+        --bg-code: light-dark(var(--bg-code-light), var(--bg-code-dark));
+        --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
+        --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+        --text-muted: light-dark(var(--text-muted-light), var(--text-muted-dark));
+        --border-default: light-dark(var(--border-default-light), var(--border-default-dark));
+        --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+        --stage3-bg: light-dark(var(--stage3-bg-light), var(--stage3-bg-dark));
+        --stage3-border: light-dark(var(--stage3-border-light), var(--stage3-border-dark));
+        --stage1-bg: light-dark(var(--stage1-bg-light), var(--stage1-bg-dark));
+        --stage1-border: light-dark(var(--stage1-border-light), var(--stage1-border-dark));
+        --stage2-bg: light-dark(var(--stage2-bg-light), var(--stage2-bg-dark));
+        --stage2-border: light-dark(var(--stage2-border-light), var(--stage2-border-dark));
+        --fmt-bg: light-dark(var(--fmt-bg-light), var(--fmt-bg-dark));
+        --fmt-border: light-dark(var(--fmt-border-light), var(--fmt-border-dark));
+        --reason-bg: light-dark(var(--reason-bg-light), var(--reason-bg-dark));
+        --reason-border: light-dark(var(--reason-border-light), var(--reason-border-dark));
+        --warn-bg: light-dark(var(--warn-bg-light), var(--warn-bg-dark));
+        --warn-border: light-dark(var(--warn-border-light), var(--warn-border-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-text: light-dark(var(--accent-text-light), var(--accent-text-dark));
+        --focus-ring: light-dark(var(--focus-ring-light), var(--focus-ring-dark));
+      }
+    }
+
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg-page);
+      color: var(--text-primary);
+      line-height: 1.5;
+    }
+
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-default);
+      padding: 14px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .title-group h1 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+    }
+    .title-group p {
+      margin: 2px 0 0;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-default);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 3px;
+    }
+    button {
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 6px 11px;
+      cursor: pointer;
+      background: transparent;
+      color: var(--text-secondary);
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    button:hover {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+    button:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+    button.active {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+    button.btn-outline {
+      border-color: var(--border-default);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+    button.btn-outline:hover {
+      border-color: var(--accent);
+    }
+
+    .tour-bar {
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border-default);
+      padding: 8px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.82rem;
+    }
+    .tour-status {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+    .tour-status strong { color: var(--text-primary); }
+
+    main.workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.95fr);
+      gap: 18px;
+      padding: 18px 22px 40px;
+      max-width: 1560px;
+      margin: 0 auto;
+      align-items: start;
+    }
+    @media (max-width: 1040px) {
+      main.workspace { grid-template-columns: 1fr; }
+      aside.inspector { position: static; max-height: none; }
+    }
+
+    /* Pipeline canvas */
+    .canvas {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .node-btn {
+      width: 100%;
+      text-align: left;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 11px 14px;
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .node-btn:hover {
+      border-color: var(--accent);
+    }
+    .node-btn.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+    }
+    .node-btn.warn-state {
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+    }
+    .node-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .node-title {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+    .badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border-default);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+    .badge.stage1 { border-color: var(--stage1-border); color: var(--stage1-border); background: var(--stage1-bg); }
+    .badge.stage2 { border-color: var(--stage2-border); color: var(--stage2-border); background: var(--stage2-bg); }
+    .badge.fmt { border-color: var(--fmt-border); color: var(--fmt-border); background: var(--fmt-bg); }
+    .badge.reason { border-color: var(--reason-border); color: var(--reason-border); background: var(--reason-bg); }
+    .badge.warn { border-color: var(--warn-border); color: var(--warn-border); background: var(--warn-bg); }
+    .node-desc {
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    /* Nested boxes (<details>) */
+    details.box {
+      border-radius: var(--radius-lg);
+      border: 2px solid var(--border-strong);
+      background: var(--bg-surface);
+      overflow: hidden;
+    }
+    details.box.stage3 { border-color: var(--stage3-border); background: var(--stage3-bg); }
+    details.box.stage1 { border-color: var(--stage1-border); background: var(--stage1-bg); }
+    details.box.stage2 { border-color: var(--stage2-border); background: var(--stage2-bg); }
+    details.box.fmt    { border-color: var(--fmt-border); background: var(--fmt-bg); }
+    details.box.reason { border-color: var(--reason-border); background: var(--reason-bg); }
+
+    details.box > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 0.86rem;
+      border-bottom: 1px solid transparent;
+      user-select: none;
+    }
+    details.box[open] > summary {
+      border-bottom-color: color-mix(in srgb, var(--border-default) 70%, transparent);
+    }
+    details.box > summary::-webkit-details-marker { display: none; }
+    .sum-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .caret {
+      display: inline-block;
+      transition: transform 0.15s ease;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+    details.box[open] > summary .caret { transform: rotate(90deg); }
+    .box-body {
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 720px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .edge-btn {
+      align-self: center;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px dashed var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+    }
+    .edge-btn:hover, .edge-btn.selected {
+      border-style: solid;
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--stage3-bg);
+    }
+
+    /* Inspector panel */
+    aside.inspector {
+      position: sticky;
+      top: 76px;
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .insp-header h2 {
+      margin: 0;
+      font-size: 1rem;
+      font-family: var(--font-mono);
+      word-break: break-word;
+    }
+    .insp-file {
+      margin: 4px 0 0;
+      font-size: 0.77rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+    .insp-summary {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+    .insp-notes {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.82rem;
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .io-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .io-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .io-type {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--accent);
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    pre.code {
+      margin: 0;
+      padding: 11px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-code);
+      border: 1px solid var(--border-default);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      line-height: 1.48;
+      overflow-x: auto;
+      color: var(--text-primary);
+      white-space: pre;
+    }
+    .scenario-banner {
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      font-size: 0.79rem;
+      border: 1px solid var(--border-default);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+    .scenario-banner.warn {
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--text-primary);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="title-group">
+      <h1>3단계 주간 리포트 포매팅 파이프라인 — 네모 안의 네모</h1>
+      <p>각 박스나 화살표를 클릭하면 해당 단계의 입력·출력 타입과 실제 예시 JSON을 오른쪽에서 바로 비교할 수 있습니다.</p>
+    </div>
+    <div class="controls">
+      <div class="segmented" role="group" aria-label="시나리오 선택">
+        <button type="button" class="active" data-scenario="normal">정상 (Normal)</button>
+        <button type="button" data-scenario="empty">빈 주간 (0건)</button>
+        <button type="button" data-scenario="fallback">사유 실패 (Fallback)</button>
+      </div>
+      <button type="button" class="btn-outline" id="themeToggle" title="라이트/다크 모드 전환">테마 전환</button>
+    </div>
+  </header>
+
+  <div class="tour-bar">
+    <div class="tour-status" id="tourStatus">
+      단계별 투어: <strong>1 / 8</strong> — <code>BuildWeeklyReportPayloadParams</code> (← / → 키로 이동 가능)
+    </div>
+    <div class="controls">
+      <button type="button" class="btn-outline" id="tourPrev">← 이전 단계</button>
+      <button type="button" class="btn-outline" id="tourNext">다음 단계 →</button>
+      <button type="button" class="btn-outline" id="tourReset">처음으로</button>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <section class="canvas" aria-label="파이프라인 다이어그램">
+      <!-- Input -->
+      <button type="button" class="node-btn selected" data-node="input">
+        <div class="node-head">
+          <span class="node-title">Step 0. BuildWeeklyReportPayloadParams</span>
+          <span class="badge">types.ts · 입력</span>
+        </div>
+        <span class="node-desc">AiReportService가 DB에서 조회한 주간 pomo 세션 + KST 기간 + LLM 실행기</span>
+      </button>
+
+      <button type="button" class="edge-btn" data-node="edge-in">↓ scopedInput = { sessions, range }</button>
+
+      <!-- Stage 3 Outer Container -->
+      <details class="box stage3" open>
+        <summary>
+          <span class="sum-left">
+            <span class="caret">▶</span>
+            <span>buildWeeklyReportPayload()</span>
+            <span class="badge">format-weekly-report.ts</span>
+          </span>
+          <span class="badge">3단계 진입점</span>
+        </summary>
+        <div class="box-body">
+
+          <!-- Step 1: Stage 1 -->
+          <details class="box stage1" open>
+            <summary>
+              <span class="sum-left">
+                <span class="caret">▶</span>
+                <span>Step 1. 1단계 순수 통계 분석</span>
+                <span class="badge stage1">session-analysis/</span>
+              </span>
+              <span class="badge stage1">단위: ms · 0~1</span>
+            </summary>
+            <div class="box-body">
+              <div class="grid-3">
+                <button type="button" class="node-btn" data-node="stage1-slices">
+                  <div class="node-head">
+                    <span class="node-title">slices (지표 1 · 2A)</span>
+                    <span class="badge stage1">PomoTimeSlice[]</span>
+                  </div>
+                  <span class="node-desc">analyzePomoSlices + analyzePomoPauses (total · 시간대 · 요일)</span>
+                </button>
+                <button type="button" class="node-btn" data-node="stage1-sessions">
+                  <div class="node-head">
+                    <span class="node-title">sessions (지표 2B)</span>
+                    <span class="badge stage1">DbTimerSession[]</span>
+                  </div>
+                  <span class="node-desc">analyzePomoCompletions (total · 시간대 · 요일)</span>
+                </button>
+                <button type="button" class="node-btn" data-node="stage1-runs">
+                  <div class="node-head">
+                    <span class="node-title">focusRuns (지표 4)</span>
+                    <span class="badge stage1">PomoFocusRun[]</span>
+                  </div>
+                  <span class="node-desc">analyzePomoFocusRuns + 3단계 추천 시간 (ms)</span>
+                </button>
+              </div>
+            </div>
+          </details>
+
+          <button type="button" class="edge-btn" data-node="edge-s1-s2">↓ totalPause, totalCompletion만 전달 (total 전용)</button>
+
+          <!-- Step 2: Stage 2 -->
+          <details class="box stage2" open>
+            <summary>
+              <span class="sum-left">
+                <span class="caret">▶</span>
+                <span>Step 2. 2단계 사유 카테고리화</span>
+                <span class="badge stage2">reason-categorization/</span>
+              </span>
+              <span class="badge stage2">0건 시 LLM 0회</span>
+            </summary>
+            <div class="box-body">
+              <button type="button" class="node-btn" data-node="stage2-cat">
+                <div class="node-head">
+                  <span class="node-title">categorizeWeeklyReasons({ pauseAnalysis, completionAnalysis }, executor)</span>
+                  <span class="badge stage2" id="badge-s2">categorized</span>
+                </div>
+                <span class="node-desc">주간 전체(total) 일시정지·조기종료 사유만 LLM 분류 후 카테고리별 재합산 (ms · 0~1 유지)</span>
+              </button>
+            </div>
+          </details>
+
+          <button type="button" class="edge-btn" data-node="edge-s2-s3">↓ 1단계 4개 지표 + 2단계 사유 결과 → 단위 변환(ms → 분, 0~1 → %)</button>
+
+          <!-- Step 3: Formatting -->
+          <details class="box fmt" open>
+            <summary>
+              <span class="sum-left">
+                <span class="caret">▶</span>
+                <span>Step 3-A. 그룹핑 숫자 지표 포매팅 (formatGroupedSection)</span>
+                <span class="badge fmt">total · byTimePeriod · byDayOfWeek</span>
+              </span>
+              <span class="badge fmt">분 · % (소수 1자리)</span>
+            </summary>
+            <div class="box-body">
+              <div class="grid-2">
+                <button type="button" class="node-btn" data-node="fmt-efficiency">
+                  <div class="node-head">
+                    <span class="node-title">formatFocusEfficiency()</span>
+                    <span class="badge fmt">지표 1</span>
+                  </div>
+                  <span class="node-desc">PomoSessionAnalysis → FormattedFocusEfficiency</span>
+                </button>
+                <button type="button" class="node-btn" data-node="fmt-pause">
+                  <div class="node-head">
+                    <span class="node-title">formatPauseMetrics()</span>
+                    <span class="badge fmt">지표 2A 숫자</span>
+                  </div>
+                  <span class="node-desc">PomoPauseAnalysis → FormattedPauseMetrics (사유 배열 제외)</span>
+                </button>
+                <button type="button" class="node-btn" data-node="fmt-completion">
+                  <div class="node-head">
+                    <span class="node-title">formatCompletionMetrics()</span>
+                    <span class="badge fmt">지표 2B 숫자</span>
+                  </div>
+                  <span class="node-desc">PomoCompletionAnalysis → FormattedCompletionMetrics (사유 배열 제외)</span>
+                </button>
+                <button type="button" class="node-btn" data-node="fmt-focusrun">
+                  <div class="node-head">
+                    <span class="node-title">formatFocusRunMetrics()</span>
+                    <span class="badge fmt">지표 4</span>
+                  </div>
+                  <span class="node-desc">PomoFocusRunAnalysis → FormattedFocusRunMetrics (+ 3단계 추천 분)</span>
+                </button>
+              </div>
+            </div>
+          </details>
+
+          <details class="box reason" open>
+            <summary>
+              <span class="sum-left">
+                <span class="caret">▶</span>
+                <span>Step 3-B. 사유 카테고리화 포매팅 (키 이름 직관화 + 단위 변환)</span>
+                <span class="badge reason">total 전용</span>
+              </span>
+              <span class="badge reason">stats → categories · rawReasons → sourceReasons · rawStats 유지</span>
+            </summary>
+            <div class="box-body">
+              <div class="grid-2">
+                <button type="button" class="node-btn" data-node="fmt-pause-reason">
+                  <div class="node-head">
+                    <span class="node-title">formatPauseReasonCategorization()</span>
+                    <span class="badge reason">2A 사유</span>
+                  </div>
+                  <span class="node-desc">PauseReasonCategorizationResult → FormattedPauseReasonCategorization</span>
+                </button>
+                <button type="button" class="node-btn" data-node="fmt-early-reason">
+                  <div class="node-head">
+                    <span class="node-title">formatEarlyEndReasonCategorization()</span>
+                    <span class="badge reason">2B 사유</span>
+                  </div>
+                  <span class="node-desc">EarlyEndReasonCategorizationResult → FormattedEarlyEndReasonCategorization</span>
+                </button>
+              </div>
+            </div>
+          </details>
+
+        </div>
+      </details>
+
+      <button type="button" class="edge-btn" data-node="edge-out">↓ 최종 조립 return WeeklyReportPayload</button>
+
+      <!-- Final Output -->
+      <button type="button" class="node-btn" data-node="output">
+        <div class="node-head">
+          <span class="node-title">Step 4. WeeklyReportPayload</span>
+          <span class="badge" id="badge-out">hasData: true</span>
+        </div>
+        <span class="node-desc">4단계 최종 AI 리포트 LLM과 프론트엔드 통계 UI가 동일하게 소비하는 최종 JSON 계약</span>
+      </button>
+    </section>
+
+    <!-- Sticky Inspector -->
+    <aside class="inspector" aria-live="polite">
+      <div class="scenario-banner" id="scenarioBanner"></div>
+      <div class="insp-header">
+        <h2 id="inspTitle">-</h2>
+        <p class="insp-file" id="inspFile">-</p>
+      </div>
+      <p class="insp-summary" id="inspSummary">-</p>
+      <ul class="insp-notes" id="inspNotes"></ul>
+
+      <div class="io-block">
+        <div class="io-label">
+          <span>Input (입력)</span>
+          <span class="io-type" id="inspInType">-</span>
+        </div>
+        <pre class="code" id="inspInJson">-</pre>
+      </div>
+
+      <div class="io-block">
+        <div class="io-label">
+          <span>Output (출력)</span>
+          <span class="io-type" id="inspOutType">-</span>
+        </div>
+        <pre class="code" id="inspOutJson">-</pre>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const SCENARIO_META = {
+      normal: {
+        banner: '정상 시나리오: 목요일 오전 25분 계획 뽀모도로 1건 (집중 15분, 일시정지 5분 "점심식사", 조기종료 "갑작스러운 미팅").',
+        warn: false,
+        s2Badge: 'categorized',
+        outBadge: 'hasData: true · fallback: false'
+      },
+      empty: {
+        banner: '빈 주간 시나리오: 조회된 pomo 세션 0건. LLM 호출 0회(skipped_empty)로 HTTP 200 정상 응답을 반환합니다.',
+        warn: false,
+        s2Badge: 'skipped_empty (LLM 0회)',
+        outBadge: 'hasData: false · LLM 0회'
+      },
+      fallback: {
+        banner: 'Fallback 시나리오: 2단계 pause LLM 분류가 재시도 후 실패(fallback_raw). 전체 리포트는 중단하지 않고 rawStats만 보존하며 hasAnyReasonFallback: true를 전파합니다.',
+        warn: true,
+        s2Badge: 'pause: fallback_raw',
+        outBadge: 'hasAnyReasonFallback: true'
+      }
+    };
+
+    const TOUR_ORDER = [
+      'input',
+      'stage1-slices',
+      'stage1-sessions',
+      'stage1-runs',
+      'stage2-cat',
+      'fmt-pause',
+      'fmt-pause-reason',
+      'output'
+    ];
+
+    const NODES = {
+      input: {
+        title: 'BuildWeeklyReportPayloadParams',
+        file: 'report-formatting/types.ts → format-weekly-report.ts',
+        summary: 'AiReportService.getWeeklyReport()가 DB에서 조회한 주간 pomo 세션과 KST 반열린 구간 [startMs, endMs), LLM 실행기를 단일 객체로 넘깁니다.',
+        notes: [
+          'range는 반열린 범위 [startMs, endMs)로 월요일 00:00 KST ~ 다음 월요일 00:00 KST입니다.',
+          'reasonClassifierExecutor는 외부(AiReportService)에서 주입해 단위 테스트 시 mock으로 쉽게 대체합니다.'
+        ],
+        inType: 'HTTP Query (?startDate&endDate) + DB Query',
+        outType: 'BuildWeeklyReportPayloadParams',
+        data: {
+          normal: {
+            in: { userId: 'user-1', startDate: '2026-11-02', endDate: '2026-11-08', kind: 'pomo' },
+            out: {
+              startDate: '2026-11-02',
+              endDate: '2026-11-08',
+              range: { startMs: 1762009200000, endMs: 1762614000000 },
+              sessions: ['<DbTimerSession 1건: 목 오전, 계획 25m, 집중 15m, 정지 5m("점심식사"), 조기종료("갑작스러운 미팅")>'],
+              reasonClassifierExecutor: '[Function createGeminiReasonClassifier]'
+            }
+          },
+          empty: {
+            in: { userId: 'user-1', startDate: '2026-11-02', endDate: '2026-11-08', kind: 'pomo' },
+            out: {
+              startDate: '2026-11-02',
+              endDate: '2026-11-08',
+              range: { startMs: 1762009200000, endMs: 1762614000000 },
+              sessions: [],
+              reasonClassifierExecutor: '[Function createGeminiReasonClassifier]'
+            }
+          },
+          fallback: {
+            in: { userId: 'user-1', startDate: '2026-11-02', endDate: '2026-11-08', kind: 'pomo' },
+            out: {
+              startDate: '2026-11-02',
+              endDate: '2026-11-08',
+              range: { startMs: 1762009200000, endMs: 1762614000000 },
+              sessions: ['<DbTimerSession 1건 (동일)>'],
+              reasonClassifierExecutor: '[Function (pause 호출 시 네트워크 오류)]'
+            }
+          }
+        }
+      },
+
+      'edge-in': {
+        title: 'ScopedSessionsInput 생성',
+        file: 'format-weekly-report.ts (L68)',
+        summary: '1단계 session-analysis 함수들이 공통으로 받는 { sessions, range } 입력 객체로 감쌉니다.',
+        notes: [
+          '자정을 넘기는 세션도 range 기준으로 정확히 잘라(slice) 주간 범위에 속한 시간만 집계합니다.'
+        ],
+        inType: 'BuildWeeklyReportPayloadParams',
+        outType: 'sessionAnalysis.ScopedSessionsInput',
+        data: {
+          normal: { in: { sessions: '[1건]', range: '[startMs, endMs)' }, out: { sessions: '[1건]', range: { startMs: 1762009200000, endMs: 1762614000000 } } },
+          empty: { in: { sessions: '[]', range: '[startMs, endMs)' }, out: { sessions: [], range: { startMs: 1762009200000, endMs: 1762614000000 } } },
+          fallback: { in: { sessions: '[1건]', range: '[startMs, endMs)' }, out: { sessions: '[1건]', range: { startMs: 1762009200000, endMs: 1762614000000 } } }
+        }
+      },
+
+      'stage1-slices': {
+        title: 'slices → 지표 1 (효율) & 지표 2A (일시정지)',
+        file: 'session-analysis/ (analyzePomoSlices, analyzePomoPauses)',
+        summary: '세션 세그먼트를 시간 조각(PomoTimeSlice)으로 자른 뒤 total / byTimePeriod / byDayOfWeek 3종 스코프로 분석합니다.',
+        notes: [
+          '모든 시간 단위는 아직 밀리초(ms), 비율은 0~1 소수입니다.',
+          'pauseCount가 0이면 totalPauseDurationMs는 0이지만 avg/median/max는 null입니다 (정의 불가).'
+        ],
+        inType: 'PomoTimeSlice[]',
+        outType: 'PomoSessionAnalysis & PomoPauseAnalysis',
+        data: {
+          normal: {
+            in: [{ type: 'focus', durationMs: 900000 }, { type: 'pause', durationMs: 300000, reason: '점심식사' }],
+            out: {
+              totalEfficiency: { sessionCount: 1, totalSessionDurationMs: 1200000, totalFocusDurationMs: 900000, totalPauseDurationMs: 300000, focusRatio: 0.75, pauseRatio: 0.25 },
+              totalPause: { pauseCount: 1, totalPauseDurationMs: 300000, avgPauseDurationMs: 300000, medianPauseDurationMs: 300000, maxPauseDurationMs: 300000, reasonStats: [{ reason: '점심식사', count: 1, totalDurationMs: 300000, durationRatio: 1 }] }
+            }
+          },
+          empty: {
+            in: [],
+            out: {
+              totalEfficiency: { sessionCount: 0, totalSessionDurationMs: 0, totalFocusDurationMs: 0, totalPauseDurationMs: 0, focusRatio: null, pauseRatio: null },
+              totalPause: { pauseCount: 0, totalPauseDurationMs: 0, avgPauseDurationMs: null, medianPauseDurationMs: null, maxPauseDurationMs: null, reasonStats: [] }
+            }
+          },
+          fallback: {
+            in: [{ type: 'focus', durationMs: 900000 }, { type: 'pause', durationMs: 300000, reason: '점심식사' }],
+            out: {
+              totalEfficiency: { sessionCount: 1, totalSessionDurationMs: 1200000, totalFocusDurationMs: 900000, totalPauseDurationMs: 300000, focusRatio: 0.75, pauseRatio: 0.25 },
+              totalPause: { pauseCount: 1, totalPauseDurationMs: 300000, avgPauseDurationMs: 300000, medianPauseDurationMs: 300000, maxPauseDurationMs: 300000, reasonStats: [{ reason: '점심식사', count: 1, totalDurationMs: 300000, durationRatio: 1 }] }
+            }
+          }
+        }
+      },
+
+      'stage1-sessions': {
+        title: 'sessions → 지표 2B (완주/조기종료)',
+        file: 'session-analysis/ (analyzePomoCompletions)',
+        summary: '세션 시작 시각 기준으로 주간 범위에 속한 pomo 세션들의 완주·단축완주·순수조기종료 비율과 원문 사유를 집계합니다.',
+        notes: [
+          '계획 대비 실제 집중 시간을 비교해 genuineEarlyEndedCount와 earlyEndReasonStats를 산출합니다.'
+        ],
+        inType: 'DbTimerSession[]',
+        outType: 'PomoCompletionAnalysis',
+        data: {
+          normal: {
+            in: ['<pomo session: planned 25m, focus 15m, earlyEndReason="갑작스러운 미팅">'],
+            out: {
+              totalPomoSessionCount: 1, plannedSessionCount: 1, completedOrExceededCount: 0, shortenedAndCompletedCount: 0,
+              genuineEarlyEndedCount: 1, unknownPlanCount: 0, allEarlyEndedCount: 1,
+              plannedCompletionRate: 0, shortenedCompletionRate: 0, genuineEarlyEndRate: 1, planMissRate: 1,
+              medianFocusDurationMs: 900000,
+              earlyEndReasonStats: [{ reason: '갑작스러운 미팅', count: 1, countRatio: 1 }]
+            }
+          },
+          empty: {
+            in: [],
+            out: {
+              totalPomoSessionCount: 0, plannedSessionCount: 0, completedOrExceededCount: 0, shortenedAndCompletedCount: 0,
+              genuineEarlyEndedCount: 0, unknownPlanCount: 0, allEarlyEndedCount: 0,
+              plannedCompletionRate: null, shortenedCompletionRate: null, genuineEarlyEndRate: null, planMissRate: null,
+              medianFocusDurationMs: null, earlyEndReasonStats: []
+            }
+          },
+          fallback: {
+            in: ['<pomo session (동일)>'],
+            out: {
+              totalPomoSessionCount: 1, plannedSessionCount: 1, genuineEarlyEndedCount: 1,
+              genuineEarlyEndRate: 1, medianFocusDurationMs: 900000,
+              earlyEndReasonStats: [{ reason: '갑작스러운 미팅', count: 1, countRatio: 1 }]
+            }
+          }
+        }
+      },
+
+      'stage1-runs': {
+        title: 'focusRuns → 지표 4 (무중단 집중 구간 & 추천)',
+        file: 'session-analysis/ (analyzePomoFocusRuns)',
+        summary: '일시정지 없이 이어진 순수 집중 구간(PomoFocusRun)의 중앙값·최댓값과 다음 주 3단계 목표 집중시간 추천(ms)을 계산합니다.',
+        notes: [
+          '유효 집중 구간이 0건이면 median/max/recommendations 모두 null이 됩니다.'
+        ],
+        inType: 'PomoFocusRun[]',
+        outType: 'PomoFocusRunAnalysis',
+        data: {
+          normal: {
+            in: [{ durationMs: 900000 }],
+            out: {
+              validRunCount: 1, excludedShortRunCount: 0, medianFocusRunMs: 900000, maxFocusRunMs: 900000,
+              recommendations: { conservativeMs: 720000, recommendedMs: 900000, challengeMs: 1080000 }
+            }
+          },
+          empty: {
+            in: [],
+            out: { validRunCount: 0, excludedShortRunCount: 0, medianFocusRunMs: null, maxFocusRunMs: null, recommendations: null }
+          },
+          fallback: {
+            in: [{ durationMs: 900000 }],
+            out: {
+              validRunCount: 1, excludedShortRunCount: 0, medianFocusRunMs: 900000, maxFocusRunMs: 900000,
+              recommendations: { conservativeMs: 720000, recommendedMs: 900000, challengeMs: 1080000 }
+            }
+          }
+        }
+      },
+
+      'edge-s1-s2': {
+        title: '1단계 → 2단계 전달 (total 전용)',
+        file: 'format-weekly-report.ts (L119-L126)',
+        summary: '시간대·요일별 그룹 통계는 넘기지 않고 주간 전체(totalPause, totalCompletion)만 2단계로 전달합니다.',
+        notes: [
+          'MVP 범위 결정: 그룹별 원문 사유까지 분류하면 LLM 비용과 JSON 토큰이 과도하게 증가합니다.'
+        ],
+        inType: 'totalPause, totalCompletion',
+        outType: 'WeeklyReasonCategorizationInput',
+        data: {
+          normal: { in: { totalPause: '1건("점심식사")', totalCompletion: '1건("갑작스러운 미팅")' }, out: { pauseAnalysis: '<totalPause>', completionAnalysis: '<totalCompletion>' } },
+          empty: { in: { totalPause: '0건', totalCompletion: '0건' }, out: { pauseAnalysis: '<empty>', completionAnalysis: '<empty>' } },
+          fallback: { in: { totalPause: '1건("점심식사")', totalCompletion: '1건("갑작스러운 미팅")' }, out: { pauseAnalysis: '<totalPause>', completionAnalysis: '<totalCompletion>' } }
+        }
+      },
+
+      'stage2-cat': {
+        title: 'categorizeWeeklyReasons() — 2단계 사유 분류',
+        file: 'reason-categorization/categorize-reasons.ts',
+        summary: 'pause와 earlyEnd 사유를 병렬로 LLM 분류하고, 1단계 ms/비율 통계를 카테고리별로 1ms 오차 없이 재합산합니다.',
+        notes: [
+          '고유 사유가 0건이면 내부에서 즉시 skipped_empty를 반환하므로 3단계에서 별도 분기할 필요가 없습니다.',
+          '하나라도 실패(fallback_raw)하면 hasAnyFallback: true가 되어 4단계 영구 캐싱을 방지합니다.'
+        ],
+        inType: 'WeeklyReasonCategorizationInput',
+        outType: 'WeeklyReasonCategorizationResult',
+        data: {
+          normal: {
+            in: { pauseReasons: ['점심식사'], earlyEndReasons: ['갑작스러운 미팅'] },
+            out: {
+              hasAnyFallback: false,
+              pause: { total: { status: 'categorized', isFallback: false, errorMessage: null, stats: [{ category: '식사·간식', count: 1, totalDurationMs: 300000, durationRatio: 1, rawReasons: ['...'] }], rawStats: ['...'] } },
+              earlyEnd: { total: { status: 'categorized', isFallback: false, errorMessage: null, stats: [{ category: '예상치 못한 일정', count: 1, countRatio: 1, rawReasons: ['...'] }], rawStats: ['...'] } }
+            }
+          },
+          empty: {
+            in: { pauseReasons: [], earlyEndReasons: [] },
+            out: {
+              hasAnyFallback: false,
+              pause: { total: { status: 'skipped_empty', isFallback: false, errorMessage: null, stats: [], rawStats: [] } },
+              earlyEnd: { total: { status: 'skipped_empty', isFallback: false, errorMessage: null, stats: [], rawStats: [] } }
+            }
+          },
+          fallback: {
+            in: { pauseReasons: ['점심식사'], earlyEndReasons: ['갑작스러운 미팅'] },
+            out: {
+              hasAnyFallback: true,
+              pause: { total: { status: 'fallback_raw', isFallback: true, errorMessage: 'LLM timeout', stats: [], rawStats: [{ reason: '점심식사', count: 1, totalDurationMs: 300000, durationRatio: 1 }] } },
+              earlyEnd: { total: { status: 'categorized', isFallback: false, errorMessage: null, stats: [{ category: '예상치 못한 일정', count: 1, countRatio: 1, rawReasons: ['...'] }], rawStats: ['...'] } }
+            }
+          }
+        }
+      },
+
+      'edge-s2-s3': {
+        title: '단위 변환 경계 (ms → 분, 0~1 → %)',
+        file: 'format-weekly-report.ts (msToMinutes / ratioToPercent)',
+        summary: '소수점 1자리로 반올림하며 -0을 0으로 정규화합니다. nullable 여부에 따라 전용 변환 함수를 엄격히 구분합니다.',
+        notes: [
+          'msToMinutes(number) vs msToNullableMinutes(number | null)',
+          'ratioToPercent(number) vs ratioToNullablePercent(number | null)'
+        ],
+        inType: 'ms (number) & ratio (0~1)',
+        outType: 'minutes & percent (1 decimal)',
+        data: {
+          normal: { in: { totalFocusDurationMs: 900000, focusRatio: 0.75 }, out: { totalFocusMinutes: 15, focusRatePercent: 75 } },
+          empty: { in: { totalFocusDurationMs: 0, focusRatio: null }, out: { totalFocusMinutes: 0, focusRatePercent: null } },
+          fallback: { in: { totalPauseDurationMs: 300000, durationRatio: 1 }, out: { totalMinutes: 5, durationSharePercent: 100 } }
+        }
+      },
+
+      'fmt-efficiency': {
+        title: 'formatFocusEfficiency() — 지표 1',
+        file: 'format-weekly-report.ts',
+        summary: 'formatGroupedSection을 통해 total / byTimePeriod / byDayOfWeek 모두에 동일하게 적용됩니다.',
+        notes: ['세션이 0건이면 분 합계는 0, 비율은 null을 유지합니다.'],
+        inType: 'PomoSessionAnalysis',
+        outType: 'FormattedFocusEfficiency',
+        data: {
+          normal: {
+            in: { sessionCount: 1, totalSessionDurationMs: 1200000, totalFocusDurationMs: 900000, totalPauseDurationMs: 300000, focusRatio: 0.75, pauseRatio: 0.25 },
+            out: { sessionCount: 1, totalSessionMinutes: 20, totalFocusMinutes: 15, totalPauseMinutes: 5, focusRatePercent: 75, pauseRatePercent: 25 }
+          },
+          empty: {
+            in: { sessionCount: 0, totalSessionDurationMs: 0, totalFocusDurationMs: 0, totalPauseDurationMs: 0, focusRatio: null, pauseRatio: null },
+            out: { sessionCount: 0, totalSessionMinutes: 0, totalFocusMinutes: 0, totalPauseMinutes: 0, focusRatePercent: null, pauseRatePercent: null }
+          },
+          fallback: {
+            in: { sessionCount: 1, totalSessionDurationMs: 1200000, totalFocusDurationMs: 900000, totalPauseDurationMs: 300000, focusRatio: 0.75, pauseRatio: 0.25 },
+            out: { sessionCount: 1, totalSessionMinutes: 20, totalFocusMinutes: 15, totalPauseMinutes: 5, focusRatePercent: 75, pauseRatePercent: 25 }
+          }
+        }
+      },
+
+      'fmt-pause': {
+        title: 'formatPauseMetrics() — 지표 2A 숫자',
+        file: 'format-weekly-report.ts',
+        summary: '일시정지 숫자 지표만 분 단위로 변환하며, 그룹별 원문 사유 배열(reasonStats)은 의도적으로 제외합니다.',
+        notes: [
+          'totalPauseMinutes만 non-nullable(0)이고, avg/median/max는 표본 0건일 때 null입니다.',
+          '사유는 total 전용으로 payload.pause.reasons에 별도 부착됩니다.'
+        ],
+        inType: 'PomoPauseAnalysis',
+        outType: 'FormattedPauseMetrics',
+        data: {
+          normal: {
+            in: { pauseCount: 1, totalPauseDurationMs: 300000, avgPauseDurationMs: 300000, medianPauseDurationMs: 300000, maxPauseDurationMs: 300000, reasonStats: ['<제외됨>'] },
+            out: { pauseCount: 1, totalPauseMinutes: 5, avgPauseMinutes: 5, medianPauseMinutes: 5, maxPauseMinutes: 5 }
+          },
+          empty: {
+            in: { pauseCount: 0, totalPauseDurationMs: 0, avgPauseDurationMs: null, medianPauseDurationMs: null, maxPauseDurationMs: null, reasonStats: [] },
+            out: { pauseCount: 0, totalPauseMinutes: 0, avgPauseMinutes: null, medianPauseMinutes: null, maxPauseMinutes: null }
+          },
+          fallback: {
+            in: { pauseCount: 1, totalPauseDurationMs: 300000, avgPauseDurationMs: 300000, medianPauseDurationMs: 300000, maxPauseDurationMs: 300000, reasonStats: ['<제외됨>'] },
+            out: { pauseCount: 1, totalPauseMinutes: 5, avgPauseMinutes: 5, medianPauseMinutes: 5, maxPauseMinutes: 5 }
+          }
+        }
+      },
+
+      'fmt-completion': {
+        title: 'formatCompletionMetrics() — 지표 2B 숫자',
+        file: 'format-weekly-report.ts',
+        summary: '완주·단축완주·순수조기종료 건수와 퍼센트, 중앙 집중시간(분)만 변환합니다(그룹별 earlyEndReasonStats 제외).',
+        notes: ['계획 세션이 0건이면 4개 비율과 medianFocusMinutes가 모두 null이 됩니다.'],
+        inType: 'PomoCompletionAnalysis',
+        outType: 'FormattedCompletionMetrics',
+        data: {
+          normal: {
+            in: { totalPomoSessionCount: 1, plannedSessionCount: 1, genuineEarlyEndedCount: 1, plannedCompletionRate: 0, genuineEarlyEndRate: 1, planMissRate: 1, medianFocusDurationMs: 900000, earlyEndReasonStats: ['<제외됨>'] },
+            out: { totalPomoSessionCount: 1, plannedSessionCount: 1, completedOrExceededCount: 0, shortenedAndCompletedCount: 0, genuineEarlyEndedCount: 1, unknownPlanCount: 0, allEarlyEndedCount: 1, plannedCompletionRatePercent: 0, shortenedCompletionRatePercent: 0, genuineEarlyEndRatePercent: 100, planMissRatePercent: 100, medianFocusMinutes: 15 }
+          },
+          empty: {
+            in: { totalPomoSessionCount: 0, plannedSessionCount: 0, plannedCompletionRate: null, medianFocusDurationMs: null },
+            out: { totalPomoSessionCount: 0, plannedSessionCount: 0, completedOrExceededCount: 0, shortenedAndCompletedCount: 0, genuineEarlyEndedCount: 0, unknownPlanCount: 0, allEarlyEndedCount: 0, plannedCompletionRatePercent: null, shortenedCompletionRatePercent: null, genuineEarlyEndRatePercent: null, planMissRatePercent: null, medianFocusMinutes: null }
+          },
+          fallback: {
+            in: { totalPomoSessionCount: 1, plannedSessionCount: 1, genuineEarlyEndedCount: 1, genuineEarlyEndRate: 1, medianFocusDurationMs: 900000 },
+            out: { totalPomoSessionCount: 1, plannedSessionCount: 1, genuineEarlyEndedCount: 1, genuineEarlyEndRatePercent: 100, planMissRatePercent: 100, medianFocusMinutes: 15 }
+          }
+        }
+      },
+
+      'fmt-focusrun': {
+        title: 'formatFocusRunMetrics() — 지표 4',
+        file: 'format-weekly-report.ts',
+        summary: '무중단 집중 구간 중앙값·최댓값과 3단계 목표 집중시간 추천(보수/권장/도전)을 분 단위로 변환합니다.',
+        notes: ['유효 구간이 없으면 recommendations는 null을 그대로 유지합니다.'],
+        inType: 'PomoFocusRunAnalysis',
+        outType: 'FormattedFocusRunMetrics',
+        data: {
+          normal: {
+            in: { validRunCount: 1, excludedShortRunCount: 0, medianFocusRunMs: 900000, maxFocusRunMs: 900000, recommendations: { conservativeMs: 720000, recommendedMs: 900000, challengeMs: 1080000 } },
+            out: { validRunCount: 1, excludedShortRunCount: 0, medianFocusRunMinutes: 15, maxFocusRunMinutes: 15, recommendations: { conservativeMinutes: 12, recommendedMinutes: 15, challengeMinutes: 18 } }
+          },
+          empty: {
+            in: { validRunCount: 0, excludedShortRunCount: 0, medianFocusRunMs: null, maxFocusRunMs: null, recommendations: null },
+            out: { validRunCount: 0, excludedShortRunCount: 0, medianFocusRunMinutes: null, maxFocusRunMinutes: null, recommendations: null }
+          },
+          fallback: {
+            in: { validRunCount: 1, excludedShortRunCount: 0, medianFocusRunMs: 900000, maxFocusRunMs: 900000, recommendations: { conservativeMs: 720000, recommendedMs: 900000, challengeMs: 1080000 } },
+            out: { validRunCount: 1, excludedShortRunCount: 0, medianFocusRunMinutes: 15, maxFocusRunMinutes: 15, recommendations: { conservativeMinutes: 12, recommendedMinutes: 15, challengeMinutes: 18 } }
+          }
+        }
+      },
+
+      'fmt-pause-reason': {
+        title: 'formatPauseReasonCategorization() — 키 이름 변경 핵심 구간',
+        file: 'format-weekly-report.ts',
+        summary: '2단계의 stats → categories, 카테고리 내부 rawReasons → sourceReasons로 바꾸고 바깥쪽 rawStats 이름은 그대로 유지한 채 분·%로 변환합니다.',
+        notes: [
+          'result.stats → categories (CategorizedPauseReasonStat → FormattedCategorizedPauseReason)',
+          'item.rawReasons → sourceReasons (카테고리를 추상화한 재료 사유)',
+          'result.rawStats → rawStats (키 이름 유지, 단위만 분·% 변환)',
+          'totalDurationMs → totalMinutes, durationRatio → durationSharePercent'
+        ],
+        inType: 'PauseReasonCategorizationResult',
+        outType: 'FormattedPauseReasonCategorization',
+        data: {
+          normal: {
+            in: {
+              status: 'categorized', isFallback: false, errorMessage: null,
+              stats: [{ category: '식사·간식', count: 1, totalDurationMs: 300000, durationRatio: 1, rawReasons: [{ reason: '점심식사', count: 1, totalDurationMs: 300000, durationRatio: 1 }] }],
+              rawStats: [{ reason: '점심식사', count: 1, totalDurationMs: 300000, durationRatio: 1 }]
+            },
+            out: {
+              status: 'categorized', isFallback: false, errorMessage: null,
+              categories: [{ category: '식사·간식', count: 1, totalMinutes: 5, durationSharePercent: 100, sourceReasons: [{ reason: '점심식사', count: 1, totalMinutes: 5, durationSharePercent: 100 }] }],
+              rawStats: [{ reason: '점심식사', count: 1, totalMinutes: 5, durationSharePercent: 100 }]
+            }
+          },
+          empty: {
+            in: { status: 'skipped_empty', isFallback: false, errorMessage: null, stats: [], rawStats: [] },
+            out: { status: 'skipped_empty', isFallback: false, errorMessage: null, categories: [], rawStats: [] }
+          },
+          fallback: {
+            in: { status: 'fallback_raw', isFallback: true, errorMessage: 'LLM timeout', stats: [], rawStats: [{ reason: '점심식사', count: 1, totalDurationMs: 300000, durationRatio: 1 }] },
+            out: { status: 'fallback_raw', isFallback: true, errorMessage: 'LLM timeout', categories: [], rawStats: [{ reason: '점심식사', count: 1, totalMinutes: 5, durationSharePercent: 100 }] }
+          }
+        }
+      },
+
+      'fmt-early-reason': {
+        title: 'formatEarlyEndReasonCategorization() — 2B 사유',
+        file: 'format-weekly-report.ts',
+        summary: '2단계 조기종료 사유 분류 결과를 categories(sourceReasons) / rawStats와 횟수 비중(countSharePercent)으로 변환합니다.',
+        notes: [
+          'result.stats → categories, item.rawReasons → sourceReasons, result.rawStats → rawStats 유지',
+          'countRatio (0~1) → countSharePercent (%)'
+        ],
+        inType: 'EarlyEndReasonCategorizationResult',
+        outType: 'FormattedEarlyEndReasonCategorization',
+        data: {
+          normal: {
+            in: {
+              status: 'categorized', isFallback: false, errorMessage: null,
+              stats: [{ category: '예상치 못한 일정', count: 1, countRatio: 1, rawReasons: [{ reason: '갑작스러운 미팅', count: 1, countRatio: 1 }] }],
+              rawStats: [{ reason: '갑작스러운 미팅', count: 1, countRatio: 1 }]
+            },
+            out: {
+              status: 'categorized', isFallback: false, errorMessage: null,
+              categories: [{ category: '예상치 못한 일정', count: 1, countSharePercent: 100, sourceReasons: [{ reason: '갑작스러운 미팅', count: 1, countSharePercent: 100 }] }],
+              rawStats: [{ reason: '갑작스러운 미팅', count: 1, countSharePercent: 100 }]
+            }
+          },
+          empty: {
+            in: { status: 'skipped_empty', isFallback: false, errorMessage: null, stats: [], rawStats: [] },
+            out: { status: 'skipped_empty', isFallback: false, errorMessage: null, categories: [], rawStats: [] }
+          },
+          fallback: {
+            in: {
+              status: 'categorized', isFallback: false, errorMessage: null,
+              stats: [{ category: '예상치 못한 일정', count: 1, countRatio: 1, rawReasons: [{ reason: '갑작스러운 미팅', count: 1, countRatio: 1 }] }],
+              rawStats: [{ reason: '갑작스러운 미팅', count: 1, countRatio: 1 }]
+            },
+            out: {
+              status: 'categorized', isFallback: false, errorMessage: null,
+              categories: [{ category: '예상치 못한 일정', count: 1, countSharePercent: 100, sourceReasons: [{ reason: '갑작스러운 미팅', count: 1, countSharePercent: 100 }] }],
+              rawStats: [{ reason: '갑작스러운 미팅', count: 1, countSharePercent: 100 }]
+            }
+          }
+        }
+      },
+
+      'edge-out': {
+        title: '최종 객체 조립',
+        file: 'format-weekly-report.ts (L159-L179)',
+        summary: '4개 그룹 섹션에 total 전용 사유(reasons, earlyEndReasons)와 메타 플래그(period, hasData, hasAnyReasonFallback)를 결합합니다.',
+        notes: ['pause에는 reasons, completion에는 earlyEndReasons가 최상위 프로퍼티로 붙습니다.'],
+        inType: '4개 GroupedMetricSection + 2개 FormattedReasonCategorization',
+        outType: 'WeeklyReportPayload',
+        data: {
+          normal: { in: { hasData: true, hasAnyFallback: false }, out: { keys: ['period', 'hasData', 'hasAnyReasonFallback', 'focusEfficiency', 'pause', 'completion', 'focusRun'] } },
+          empty: { in: { hasData: false, hasAnyFallback: false }, out: { keys: ['period', 'hasData', 'hasAnyReasonFallback', 'focusEfficiency', 'pause', 'completion', 'focusRun'] } },
+          fallback: { in: { hasData: true, hasAnyFallback: true }, out: { keys: ['period', 'hasData', 'hasAnyReasonFallback', 'focusEfficiency', 'pause', 'completion', 'focusRun'] } }
+        }
+      },
+
+      output: {
+        title: 'WeeklyReportPayload (최종 출력)',
+        file: 'report-formatting/types.ts',
+        summary: '4단계 최종 AI 리포트 생성 LLM 프롬프트와 프론트엔드 주간 통계 대시보드가 동일하게 소비하는 완성된 계약입니다.',
+        notes: [
+          'hasData: false이면 프론트엔드는 빈 주간 안내를, 4단계는 LLM 호출 없이 안내 문구를 반환합니다.',
+          'hasAnyReasonFallback: true이면 4단계는 영구 스냅샷 캐싱을 건너뛰어 다음 요청 시 재분류할 수 있게 합니다.'
+        ],
+        inType: 'Step 3-A + Step 3-B 조립 결과',
+        outType: 'WeeklyReportPayload',
+        data: {
+          normal: {
+            in: { focusEfficiency: '...', pause: '... + reasons', completion: '... + earlyEndReasons', focusRun: '...' },
+            out: {
+              period: { startDate: '2026-11-02', endDate: '2026-11-08', timezone: 'Asia/Seoul' },
+              hasData: true,
+              hasAnyReasonFallback: false,
+              focusEfficiency: { total: { sessionCount: 1, totalFocusMinutes: 15, focusRatePercent: 75 }, byTimePeriod: '{ morning, afternoon, evening, dawn }', byDayOfWeek: '{ mon..sun }' },
+              pause: { total: { pauseCount: 1, totalPauseMinutes: 5 }, byTimePeriod: '{...}', byDayOfWeek: '{...}', reasons: { status: 'categorized', categories: ['식사·간식(5m, 100%)'], rawStats: ['점심식사(5m)'] } },
+              completion: { total: { totalPomoSessionCount: 1, genuineEarlyEndRatePercent: 100 }, byTimePeriod: '{...}', byDayOfWeek: '{...}', earlyEndReasons: { status: 'categorized', categories: ['예상치 못한 일정(100%)'], rawStats: ['갑작스러운 미팅'] } },
+              focusRun: { total: { validRunCount: 1, medianFocusRunMinutes: 15, recommendations: { conservativeMinutes: 12, recommendedMinutes: 15, challengeMinutes: 18 } }, byTimePeriod: '{...}', byDayOfWeek: '{...}' }
+            }
+          },
+          empty: {
+            in: { hasData: false, llmCalls: 0 },
+            out: {
+              period: { startDate: '2026-11-02', endDate: '2026-11-08', timezone: 'Asia/Seoul' },
+              hasData: false,
+              hasAnyReasonFallback: false,
+              focusEfficiency: { total: { sessionCount: 0, totalFocusMinutes: 0, focusRatePercent: null }, byTimePeriod: '{...}', byDayOfWeek: '{...}' },
+              pause: { total: { pauseCount: 0, totalPauseMinutes: 0, avgPauseMinutes: null }, reasons: { status: 'skipped_empty', categories: [], rawStats: [] } },
+              completion: { total: { totalPomoSessionCount: 0, plannedCompletionRatePercent: null }, earlyEndReasons: { status: 'skipped_empty', categories: [], rawStats: [] } },
+              focusRun: { total: { validRunCount: 0, medianFocusRunMinutes: null, recommendations: null } }
+            }
+          },
+          fallback: {
+            in: { pauseStatus: 'fallback_raw', earlyEndStatus: 'categorized' },
+            out: {
+              period: { startDate: '2026-11-02', endDate: '2026-11-08', timezone: 'Asia/Seoul' },
+              hasData: true,
+              hasAnyReasonFallback: true,
+              pause: { total: { pauseCount: 1, totalPauseMinutes: 5 }, reasons: { status: 'fallback_raw', isFallback: true, errorMessage: 'LLM timeout', categories: [], rawStats: [{ reason: '점심식사', count: 1, totalMinutes: 5, durationSharePercent: 100 }] } },
+              completion: { total: { totalPomoSessionCount: 1, genuineEarlyEndRatePercent: 100 }, earlyEndReasons: { status: 'categorized', isFallback: false, categories: ['예상치 못한 일정(100%)'], rawStats: ['갑작스러운 미팅'] } }
+            }
+          }
+        }
+      }
+    };
+
+    let currentScenario = 'normal';
+    let currentNodeId = 'input';
+
+    const scenarioBtns = Array.from(document.querySelectorAll('[data-scenario]'));
+    const nodeBtns = Array.from(document.querySelectorAll('[data-node]'));
+    const scenarioBanner = document.getElementById('scenarioBanner');
+    const inspTitle = document.getElementById('inspTitle');
+    const inspFile = document.getElementById('inspFile');
+    const inspSummary = document.getElementById('inspSummary');
+    const inspNotes = document.getElementById('inspNotes');
+    const inspInType = document.getElementById('inspInType');
+    const inspInJson = document.getElementById('inspInJson');
+    const inspOutType = document.getElementById('inspOutType');
+    const inspOutJson = document.getElementById('inspOutJson');
+    const tourStatus = document.getElementById('tourStatus');
+    const badgeS2 = document.getElementById('badge-s2');
+    const badgeOut = document.getElementById('badge-out');
+
+    function render() {
+      const meta = SCENARIO_META[currentScenario];
+      scenarioBanner.textContent = meta.banner;
+      scenarioBanner.classList.toggle('warn', meta.warn);
+      badgeS2.textContent = meta.s2Badge;
+      badgeS2.classList.toggle('warn', meta.warn);
+      badgeOut.textContent = meta.outBadge;
+      badgeOut.classList.toggle('warn', meta.warn);
+
+      scenarioBtns.forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.scenario === currentScenario);
+      });
+
+      nodeBtns.forEach((btn) => {
+        const isSelected = btn.dataset.node === currentNodeId;
+        btn.classList.toggle('selected', isSelected);
+        const isWarnNode = meta.warn && (btn.dataset.node === 'stage2-cat' || btn.dataset.node === 'fmt-pause-reason' || btn.dataset.node === 'output');
+        btn.classList.toggle('warn-state', isWarnNode);
+      });
+
+      const node = NODES[currentNodeId];
+      if (!node) return;
+      const sample = node.data[currentScenario];
+
+      inspTitle.textContent = node.title;
+      inspFile.textContent = node.file;
+      inspSummary.textContent = node.summary;
+
+      inspNotes.innerHTML = '';
+      node.notes.forEach((note) => {
+        const li = document.createElement('li');
+        li.textContent = note;
+        inspNotes.appendChild(li);
+      });
+
+      inspInType.textContent = node.inType;
+      inspInJson.textContent = JSON.stringify(sample.in, null, 2);
+      inspOutType.textContent = node.outType;
+      inspOutJson.textContent = JSON.stringify(sample.out, null, 2);
+
+      const tourIdx = TOUR_ORDER.indexOf(currentNodeId);
+      if (tourIdx >= 0) {
+        tourStatus.innerHTML = '단계별 투어: <strong>' + (tourIdx + 1) + ' / ' + TOUR_ORDER.length + '</strong> — <code>' + node.title + '</code> (← / → 키로 이동 가능)';
+      } else {
+        tourStatus.innerHTML = '자유 탐색 중: <code>' + node.title + '</code> (투어 버튼으로 순서대로 이동 가능)';
+      }
+    }
+
+    function selectNode(nodeId) {
+      if (!NODES[nodeId]) return;
+      currentNodeId = nodeId;
+      render();
+      const target = document.querySelector('[data-node="' + nodeId + '"]');
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+
+    scenarioBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentScenario = btn.dataset.scenario;
+        render();
+      });
+    });
+
+    nodeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectNode(btn.dataset.node);
+      });
+    });
+
+    document.getElementById('tourPrev').addEventListener('click', () => {
+      const idx = TOUR_ORDER.indexOf(currentNodeId);
+      const prevIdx = idx <= 0 ? TOUR_ORDER.length - 1 : idx - 1;
+      selectNode(TOUR_ORDER[prevIdx]);
+    });
+
+    document.getElementById('tourNext').addEventListener('click', () => {
+      const idx = TOUR_ORDER.indexOf(currentNodeId);
+      const nextIdx = idx < 0 || idx >= TOUR_ORDER.length - 1 ? 0 : idx + 1;
+      selectNode(TOUR_ORDER[nextIdx]);
+    });
+
+    document.getElementById('tourReset').addEventListener('click', () => {
+      selectNode(TOUR_ORDER[0]);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowRight') {
+        document.getElementById('tourNext').click();
+      } else if (e.key === 'ArrowLeft') {
+        document.getElementById('tourPrev').click();
+      }
+    });
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      const root = document.documentElement;
+      const current = root.getAttribute('data-theme');
+      if (current === 'dark') {
+        root.setAttribute('data-theme', 'light');
+      } else if (current === 'light') {
+        root.setAttribute('data-theme', 'dark');
+      } else {
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        root.setAttribute('data-theme', prefersDark ? 'light' : 'dark');
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>

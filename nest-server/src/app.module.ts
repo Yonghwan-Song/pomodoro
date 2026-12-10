@@ -14,6 +14,7 @@ import { CycleSettingModule } from './cycle-setting/cycle-setting.module';
 import { TodoistModule } from './todoist/todoist.module';
 import { SignalingModule } from './signaling/signaling.module';
 import { PgModule } from './postgresql/pg.module';
+import { AiReportModule } from './ai-report/ai-report.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { PgModule } from './postgresql/pg.module';
     CycleSettingModule,
     TodoistModule,
     SignalingModule,
+    AiReportModule,
   ],
   controllers: [],
   providers: [],
@@ -42,6 +44,7 @@ export class AppModule implements NestModule {
         'categories',
         'cycle-settings',
         'todoist',
+        'ai-report',
       );
   }
 }
